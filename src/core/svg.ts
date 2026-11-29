@@ -1,5 +1,5 @@
 /** Render a laid-out graph as a static, self-contained SVG (for homepages, print, social cards). */
-import { nodeRadius } from "./layout.js";
+import { nodeRadius, placeLabels } from "./layout.js";
 import type { Graph } from "./schema.js";
 import { SELF_RING, shapePath, styleFor } from "./style.js";
 
@@ -26,17 +26,19 @@ export function renderSvg(graph: Graph, opts: SvgOptions = {}): string {
   const edgeSvg = graph.edges.map((e) => {
     const a = byId.get(e.source), b = byId.get(e.target);
     if (!a || !b || a.x === undefined || b.x === undefined) return "";
-    return `<path d="${arc(a.x, a.y!, b.x, b.y!)}"/>`;
+    const dash = e.attrs?.form === "abstract" ? ' stroke-dasharray="3 3"' : "";
+    return `<path d="${arc(a.x, a.y!, b.x, b.y!)}"${dash}/>`;
   }).join("");
 
   const others = graph.nodes.filter((n) => n.type !== "paper").length;
   const nLabels = opts.labels ?? (others <= 24 ? others : 10);
-  const labelled = new Set(
-    graph.nodes.filter((n) => n.type !== "paper")
-      .sort((a, b) => (degree.get(b.id) ?? 0) - (degree.get(a.id) ?? 0))
-      .slice(0, nLabels).map((n) => n.id),
-  );
-  if (graph.meta.self) labelled.add(graph.meta.self);
+  const ranked = graph.nodes.filter((n) => n.type !== "paper" && n.x !== undefined)
+    .sort((a, b) => (b.id === graph.meta.self ? 1 : 0) - (a.id === graph.meta.self ? 1 : 0) ||
+      (degree.get(b.id) ?? 0) - (degree.get(a.id) ?? 0))
+    .slice(0, nLabels);
+  const labelled = placeLabels(ranked.map((n) => ({
+    id: n.id, x: n.x!, y: n.y! - nodeRadius(n.type, degree.get(n.id) ?? 0) - 6, text: n.label,
+  })), 12);
 
   const nodeSvg = graph.nodes.map((n) => {
     if (n.x === undefined) return "";

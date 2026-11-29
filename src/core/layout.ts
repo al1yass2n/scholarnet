@@ -89,8 +89,9 @@ export function layoutGraph(graph: Graph, opts: LayoutOptions = {}): Graph {
   // Fit into the requested box, preserving aspect ratio.
   const xs = nodes.map((n) => n.x!), ys = nodes.map((n) => n.y!);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
-  const pad = 40;
-  const s = Math.min((width - 2 * pad) / Math.max(1, maxX - minX), (height - 2 * pad) / Math.max(1, maxY - minY), 3);
+  // Leave room at the sides for labels, which are centred on their node.
+  const padX = 110, padY = 44;
+  const s = Math.min((width - 2 * padX) / Math.max(1, maxX - minX), (height - 2 * padY) / Math.max(1, maxY - minY), 3);
   const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
   return {
     ...graph,
@@ -102,3 +103,28 @@ export function layoutGraph(graph: Graph, opts: LayoutOptions = {}): Graph {
 }
 
 const round = (v: number) => Math.round(v * 10) / 10;
+
+export interface LabelCandidate {
+  id: string;
+  x: number;
+  /** Baseline y of the label. */
+  y: number;
+  text: string;
+}
+
+/**
+ * Greedy label placement: keep candidates in priority order and drop any
+ * label whose estimated box overlaps one already kept.
+ */
+export function placeLabels(cands: LabelCandidate[], fontSize: number): Set<string> {
+  const kept: { x0: number; x1: number; y0: number; y1: number }[] = [];
+  const out = new Set<string>();
+  for (const c of cands) {
+    const w = c.text.length * fontSize * 0.56;
+    const box = { x0: c.x - w / 2 - 2, x1: c.x + w / 2 + 2, y0: c.y - fontSize, y1: c.y + 3 };
+    if (kept.some((k) => k.x0 < box.x1 && box.x0 < k.x1 && k.y0 < box.y1 && box.y0 < k.y1)) continue;
+    kept.push(box);
+    out.add(c.id);
+  }
+  return out;
+}

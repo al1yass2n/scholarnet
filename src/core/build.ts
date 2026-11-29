@@ -7,7 +7,7 @@ import {
   parseName, personSlug, sortName, splitNames, type PersonName,
 } from "./names.js";
 import { SCHEMA_VERSION, type Graph, type GraphEdge, type GraphNode } from "./schema.js";
-import { isPreprintVenue, normalizeVenue, venueSimilarity } from "./venues.js";
+import { isPreprintVenue, looksLikeEvent, normalizeVenue, venueSimilarity } from "./venues.js";
 
 export type ReviewKind =
   | "author-initials"
@@ -48,6 +48,11 @@ export interface BuildOptions {
   config?: AliasConfig;
   source?: string;
   now?: Date;
+  /**
+   * Link @misc entries to the conference named in their `howpublished` field
+   * (talks, posters, abstracts). The edge is marked `form: "abstract"`. Default true.
+   */
+  miscVenues?: boolean;
 }
 
 const CONFERENCE_TYPES = new Set(["inproceedings", "conference"]);
@@ -97,9 +102,12 @@ export function buildGraph(entries: BibEntry[], opts: BuildOptions = {}): BuildR
       if (n.acronym) venueAlias.set(`acr:${n.acronym.toLowerCase()}`, v);
     }
   }
-  const venueRaw = (e: BibEntry): { raw: string; type: "conference" | "journal" } | null => {
+  const venueRaw = (e: BibEntry): { raw: string; type: "conference" | "journal"; form?: "abstract" } | null => {
     if (JOURNAL_TYPES.has(e.type) && e.fields.journal) return { raw: e.fields.journal, type: "journal" };
     if (CONFERENCE_TYPES.has(e.type) && e.fields.booktitle) return { raw: e.fields.booktitle, type: "conference" };
+    if (opts.miscVenues !== false && e.type === "misc" && e.fields.howpublished && looksLikeEvent(e.fields.howpublished)) {
+      return { raw: e.fields.howpublished, type: "conference", form: "abstract" };
+    }
     return null;
   };
   // Learn long-name -> acronym from entries that state both, e.g. "International
@@ -235,10 +243,9 @@ export function buildGraph(entries: BibEntry[], opts: BuildOptions = {}): BuildR
       const acc = resolveVenue(v.raw, v.type);
       acc.papers.add(id);
       if (year) acc.years.push(year);
-      edges.push({
-        id: `${id}->${acc.id}`, source: id, target: acc.id, type: "published_in",
-        attrs: year ? { year } : {},
-      });
+      const eattrs: Record<string, unknown> = year ? { year } : {};
+      if (v.form) { eattrs.form = v.form; attrs.form = v.form; }
+      edges.push({ id: `${id}->${acc.id}`, source: id, target: acc.id, type: "published_in", attrs: eattrs });
     } else {
       const raw = v?.raw ?? f.journal ?? f.booktitle ?? f.howpublished ?? f.publisher ?? f.school ?? "";
       review.push({

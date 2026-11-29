@@ -17,7 +17,7 @@
  */
 import { select, type Selection } from "d3-selection";
 import { zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
-import { layoutGraph, nodeRadius } from "../core/layout.js";
+import { layoutGraph, nodeRadius, placeLabels } from "../core/layout.js";
 import type { Graph, GraphEdge, GraphNode } from "../core/schema.js";
 import { SELF_RING, TYPE_STYLES, shapePath, styleFor } from "../core/style.js";
 import { arc, summary } from "../core/svg.js";
@@ -66,12 +66,14 @@ const CSS = /* css */ `
 svg.graph { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
 svg.graph:active { cursor: grabbing; }
 .edges path { vector-effect: non-scaling-stroke; fill: none; stroke: var(--rg-line); stroke-width: 1; transition: stroke 160ms, stroke-opacity 160ms; }
+.edges path.abstract { stroke-dasharray: 3 3; }
 .nodes g { cursor: pointer; transition: opacity 200ms; }
 .nodes path.shape { stroke: var(--rg-surface); stroke-width: 1.5; }
 .nodes circle.hit { fill: transparent; }
 .nodes circle.self { fill: none; stroke: var(${SELF_RING.cssVar}); stroke-width: 2; }
 .labels text { font-size: calc(11.5px * var(--s, 1)); fill: var(--rg-ink); paint-order: stroke; stroke: var(--rg-surface);
   stroke-width: calc(3px * var(--s, 1)); stroke-linejoin: round; text-anchor: middle; pointer-events: none; transition: opacity 200ms; }
+svg:not(.focus) .labels text.crowded { opacity: 0; }
 svg.narrow:not(.focus) .labels text.always:not(.key) { opacity: 0; }
 .labels text.minor { fill: var(--rg-ink-2); font-size: calc(10.5px * var(--s, 1)); opacity: 0; }
 
@@ -297,6 +299,7 @@ export class ResearchGraph extends HTMLElement {
     const edges = this.#graph!.edges.filter((e) => this.#byId.has(e.source) && this.#byId.has(e.target));
     vp.select(".edges").selectAll("path").data(edges).join("path")
       .attr("data-s", (e) => e.source).attr("data-t", (e) => e.target)
+      .classed("abstract", (e) => e.attrs?.form === "abstract")
       .attr("d", (e) => {
         const a = this.#byId.get(e.source)!, b = this.#byId.get(e.target)!;
         return arc(a.x, a.y, b.x, b.y);
@@ -317,6 +320,14 @@ export class ResearchGraph extends HTMLElement {
       svgEl.classList.toggle("narrow", w < 560);
       nodeSel.attr("transform", (d) => `translate(${d.x},${d.y}) scale(${s})`);
       vp.selectAll<SVGTextElement, ViewNode>(".labels text").attr("y", (d) => d.y - (d.r + 6) * s);
+      // Hide default labels that would overlap a more important one.
+      const shown = placeLabels(
+        ranked.filter((n) => always.has(n.id))
+          .sort((a, b) => (b.id === this.#graph!.meta.self ? 1 : 0) - (a.id === this.#graph!.meta.self ? 1 : 0))
+          .map((n) => ({ id: n.id, x: n.x, y: n.y - (n.r + 6) * s, text: n.label.length > 36 ? n.label.slice(0, 35) : n.label })),
+        11.5 * s,
+      );
+      vp.selectAll<SVGTextElement, ViewNode>(".labels text").classed("crowded", (d) => always.has(d.id) && !shown.has(d.id));
     };
     this.#resize?.disconnect();
     this.#resize = new ResizeObserver(fitScale);
@@ -510,12 +521,13 @@ export class ResearchGraph extends HTMLElement {
     const near = new Set<string>();
     if (id) { near.add(id); for (const x of this.#neighbors(id)) near.add(x.node.id); }
     svg.classed("focus", !!id);
+    const nearPapers = [...near].filter((x) => this.#byId.get(x)?.type === "paper").length;
     svg.selectAll<SVGGElement, ViewNode>(".nodes g")
       .classed("sel", (d) => d.id === id)
       .classed("near", (d) => near.has(d.id));
     svg.selectAll<SVGTextElement, ViewNode>(".labels text")
       .classed("sel", (d) => d.id === id)
-      .classed("near", (d) => near.has(d.id) && (d.type !== "paper" || near.size < 40));
+      .classed("near", (d) => near.has(d.id) && (d.type !== "paper" || nearPapers <= 8 || d.id === id));
     svg.selectAll<SVGPathElement, GraphEdge>(".edges path")
       .classed("near", (e) => !!id && (e.source === id || e.target === id));
   }
@@ -544,6 +556,7 @@ export class ResearchGraph extends HTMLElement {
     if (n.type === "paper") {
       if (a.year) facts.push(String(a.year));
       if (a.entryType === "phdthesis") facts.push("PhD thesis");
+      if (a.form === "abstract") facts.push("Talk, poster or abstract");
       if (a.arxiv) facts.push(`arXiv ${esc(String(a.arxiv))}`);
     } else if (a.paperCount !== undefined) {
       facts.push(`${a.paperCount} paper${a.paperCount === 1 ? "" : "s"}`);

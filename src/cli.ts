@@ -35,6 +35,7 @@ Options
       --since <year>      homepage: only papers from this year on
       --max <n>           homepage: at most n papers
       --theme <t>         home.svg theme: light | dark (default light)
+      --no-misc-venues    don't link @misc entries (talks, posters) to the event in howpublished
       --strict            exit with code 2 if anything needs review
   -h, --help              show this help
 `;
@@ -53,6 +54,7 @@ function main(argv: string[]): number {
       max: { type: "string" },
       theme: { type: "string" },
       strict: { type: "boolean" },
+      "no-misc-venues": { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
   });
@@ -86,7 +88,7 @@ function main(argv: string[]): number {
   // Build
   const parse = parseBibtex(readFileSync(bibPath, "utf8"));
   const source = basename(bibPath);
-  const result = buildGraph(parse.entries, { config, source });
+  const result = buildGraph(parse.entries, { config, source, miscVenues: !values["no-misc-venues"] });
   if (result.graph.nodes.length === 0) return fail("No usable entries found in the .bib file.");
   const full = layoutGraph(result.graph, { width: 1200, height: 760 });
   const home = layoutGraph(curate(result.graph, { mode: homeMode, since, maxPapers: max }), { width: 1000, height: 560 });

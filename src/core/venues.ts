@@ -27,14 +27,24 @@ function looksLikeAcronym(tok: string): boolean {
 }
 
 export function normalizeVenue(raw: string): VenueName {
-  let s = latexToUnicode(raw);
+  let s = latexToUnicode(raw)
+    .replace(/\s*,?\s*\bpp?\.?\s*\d+\s*[–-]+\s*\d+.*$/i, "")
+    .replace(/\s*,?\s*\bpages?\s+\d+(\s*[–-]+\s*\d+)?.*$/i, "")
+    .replace(/\bbook of abstracts\b/i, " ");
   let acronym: string | undefined;
+
+  // Leading acronym with a year: "CCS 2022, 18th Conference of ...", "NetMob 2026 ..."
+  const lead = /^\s*([A-Za-z][\w&-]*)\s+'?(?:(?:19|20)\d{2}|\d{2})\b\s*[,:;-]?/.exec(s);
+  if (lead && looksLikeAcronym(lead[1])) {
+    acronym = lead[1];
+    s = s.slice(lead[0].length);
+  }
 
   // Acronym in parentheses: "... (ICML 2021)", "(NeurIPS '21)"
   const paren = /\(([^()]*)\)/g;
   for (const m of s.matchAll(paren)) {
     const tok = m[1].replace(/\b(19|20)\d{2}\b|'\d{2}|\d+/g, "").trim();
-    if (looksLikeAcronym(tok)) acronym = tok;
+    if (looksLikeAcronym(tok)) acronym ??= tok;
   }
   s = s.replace(paren, " ");
 
@@ -48,6 +58,8 @@ export function normalizeVenue(raw: string): VenueName {
     .replace(/\b(proceedings|proc\.?)(\s+of)?(\s+the)?\b/gi, " ")
     .replace(/\b(annual|vol\.?|volume\s*\d*)\b/gi, " ")
     .replace(/\s+\d+\s*$/g, "")
+    // Edition numbers in Roman numerals: "Complex Networks & Their Applications XIII"
+    .replace(/(\S\s+)(?=[IVXLC]+\s*$)[IVXLC]+\s*$/, "$1")
     .replace(/\s*[,:;]\s*$/g, "")
     .replace(/\s+/g, " ")
     .replace(/^[\s,:;.-]+|[\s,:;.-]+$/g, "")
@@ -57,7 +69,17 @@ export function normalizeVenue(raw: string): VenueName {
   // "NeurIPS" alone, or "ICML Workshop" -> the leading acronym only if it's the whole name.
   if (!acronym && looksLikeAcronym(s)) acronym = s;
 
-  return { name: s || latexToUnicode(raw), acronym, key: slugify(s || raw) };
+  const name = s || acronym || latexToUnicode(raw);
+  return { name, acronym, key: slugify(name.replace(/&/g, " and ")) };
+}
+
+/** Does free text (e.g. a @misc howpublished field) name an event such as a conference? */
+export function looksLikeEvent(raw: string): boolean {
+  const s = latexToUnicode(raw);
+  if (isPreprintVenue(s)) return false;
+  if (/\b(conference|symposium|workshop|school|meeting|congress|forum|colloquium|summit)\b/i.test(s)) return true;
+  const n = normalizeVenue(s);
+  return !!n.acronym;
 }
 
 /** Token-set Jaccard similarity, for flagging (never merging) similar venues. */

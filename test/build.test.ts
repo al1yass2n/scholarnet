@@ -77,3 +77,24 @@ test("layout is deterministic", () => {
   const { graph } = buildGraph(entries, { config: aliases, now: new Date(0) });
   assert.deepEqual(layoutGraph(graph), layoutGraph(graph));
 });
+
+test("real-world venue variants: editions, '&', leading acronyms, @misc howpublished", () => {
+  const n = (s: string) => normalizeVenue(s);
+  assert.equal(n("Complex Networks \\& Their Applications {{XIII}}").key, n("Complex Networks and Their Applications {{XI}}").key);
+  assert.equal(n("CCS 2022, 18th Conference of the Complex Systems Society").acronym, "CCS");
+  assert.equal(n("NetMob 2026 Book of Abstracts, pages 73--74").name, "NetMob");
+  assert.equal(n("ICML 2021").name, "ICML");
+  const { entries: es } = parseBibtex(`
+    @inproceedings{a, author={Roe, R.}, title={A}, year=2025,
+      booktitle={Proceedings of the Fifth France's International Conference on Complex Systems ({{FRCCS}} 2025)}}
+    @misc{b, author={Roe, R.}, title={B}, year=2023, howpublished={3rd France's International Conference on Complex Systems}}
+    @misc{c, author={Roe, R.}, title={C}, year=2023, howpublished={Personal website}}
+  `);
+  const { graph } = buildGraph(es);
+  const frccs = graph.edges.filter((e) => e.target === "conference:frccs");
+  assert.equal(frccs.length, 2);
+  assert.equal(frccs.find((e) => e.source === "paper:b")!.attrs.form, "abstract");
+  assert.ok(!graph.edges.some((e) => e.source === "paper:c" && e.type === "published_in"));
+  const off = buildGraph(es, { miscVenues: false }).graph;
+  assert.equal(off.edges.filter((e) => e.type === "published_in").length, 1);
+});
