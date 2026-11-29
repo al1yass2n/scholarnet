@@ -1,0 +1,411 @@
+/** Turn parsed BibTeX entries into a typed graph plus a review report. */
+import type { BibEntry } from "./bibtex.js";
+import type { AliasConfig, AuthorAlias, VenueAlias } from "./config.js";
+import { latexToUnicode, slugify, stripDiacritics } from "./latex.js";
+import {
+  displayName, exactKey, givenCompatible, givenTokens, lastKey, levenshtein,
+  parseName, personSlug, sortName, splitNames, type PersonName,
+} from "./names.js";
+import { SCHEMA_VERSION, type Graph, type GraphEdge, type GraphNode } from "./schema.js";
+import { isPreprintVenue, normalizeVenue, venueSimilarity } from "./venues.js";
+
+export type ReviewKind =
+  | "author-initials"
+  | "author-diacritics"
+  | "author-typo"
+  | "venue-similar"
+  | "venue-acronym-conflict"
+  | "paper-duplicate"
+  | "missing-authors"
+  | "missing-year"
+  | "no-venue"
+  | "self-not-found"
+  | "parse-error";
+
+export interface ReviewItem {
+  kind: ReviewKind;
+  message: string;
+  /** Node ids or BibTeX keys involved. */
+  refs: string[];
+  /** YAML to paste into the aliases file to resolve the item, if applicable. */
+  suggestion?: string;
+}
+
+export interface MergeNote {
+  nodeId: string;
+  label: string;
+  variants: string[];
+  reason: string;
+}
+
+export interface BuildResult {
+  graph: Graph;
+  review: ReviewItem[];
+  merges: MergeNote[];
+}
+
+export interface BuildOptions {
+  config?: AliasConfig;
+  source?: string;
+  now?: Date;
+}
+
+const CONFERENCE_TYPES = new Set(["inproceedings", "conference"]);
+const JOURNAL_TYPES = new Set(["article"]);
+const PAPER_TYPES = new Set([
+  "article", "inproceedings", "conference", "incollection", "inbook", "book",
+  "phdthesis", "mastersthesis", "techreport", "misc", "unpublished", "online", "report", "thesis",
+]);
+
+const q = (s: string) => JSON.stringify(s);
+
+export function buildGraph(entries: BibEntry[], opts: BuildOptions = {}): BuildResult {
+  const config = opts.config ?? {};
+  const review: ReviewItem[] = [];
+  const merges: MergeNote[] = [];
+  const nodes = new Map<string, GraphNode>();
+  const edges: GraphEdge[] = [];
+
+  // ---------- Authors: alias index ----------
+  const authorAlias = new Map<string, { canon: PersonName; alias: AuthorAlias }>();
+  for (const a of config.authors ?? []) {
+    const canon = parseName(a.name);
+    for (const s of [a.name, ...(a.aliases ?? [])]) {
+      authorAlias.set(exactKey(parseName(s)), { canon, alias: a });
+    }
+  }
+  const distinctPairs = new Set<string>();
+  const pairKey = (a: string, b: string) => [a, b].sort().join("\u0000");
+  for (const a of config.authors ?? []) {
+    for (const d of a.distinct ?? []) {
+      distinctPairs.add(pairKey(exactKey(parseName(a.name)), exactKey(parseName(d))));
+    }
+  }
+
+  interface AuthorAcc {
+    id: string; canonKey: string; name: PersonName; alias?: AuthorAlias;
+    variants: Map<string, number>; papers: Set<string>; years: number[];
+  }
+  const authors = new Map<string, AuthorAcc>(); // by canonical key
+
+  // ---------- Venues: alias index + acronym learning ----------
+  const venueAlias = new Map<string, VenueAlias>();
+  for (const v of config.venues ?? []) {
+    for (const s of [v.name, ...(v.aliases ?? []), ...(v.fullName ? [v.fullName] : [])]) {
+      const n = normalizeVenue(s);
+      venueAlias.set(n.key, v);
+      if (n.acronym) venueAlias.set(`acr:${n.acronym.toLowerCase()}`, v);
+    }
+  }
+  const venueRaw = (e: BibEntry): { raw: string; type: "conference" | "journal" } | null => {
+    if (JOURNAL_TYPES.has(e.type) && e.fields.journal) return { raw: e.fields.journal, type: "journal" };
+    if (CONFERENCE_TYPES.has(e.type) && e.fields.booktitle) return { raw: e.fields.booktitle, type: "conference" };
+    return null;
+  };
+  // Learn long-name -> acronym from entries that state both, e.g. "International
+  // Conference on Machine Learning (ICML)". This only uses the user's own data.
+  const learned = new Map<string, Set<string>>();
+  for (const e of entries) {
+    const v = venueRaw(e);
+    if (!v) continue;
+    const n = normalizeVenue(v.raw);
+    if (n.acronym && n.key !== slugify(n.acronym)) {
+      const k = `${v.type}:${n.key}`;
+      if (!learned.has(k)) learned.set(k, new Set());
+      learned.get(k)!.add(n.acronym);
+    }
+  }
+  for (const [k, acrs] of learned) {
+    if (acrs.size > 1) {
+      review.push({
+        kind: "venue-acronym-conflict",
+        message: `The venue name "${k.split(":")[1]}" appears with different acronyms: ${[...acrs].join(", ")}. They were not merged.`,
+        refs: [k],
+      });
+    }
+  }
+
+  interface VenueAcc {
+    id: string; type: "conference" | "journal"; alias?: VenueAlias; acronym?: string;
+    names: Map<string, number>; raws: Set<string>; papers: Set<string>; years: number[]; key: string;
+  }
+  const venues = new Map<string, VenueAcc>();
+
+  const resolveVenue = (raw: string, type: "conference" | "journal"): VenueAcc => {
+    const n = normalizeVenue(raw);
+    let acronym = n.acronym;
+    const learnedSet = learned.get(`${type}:${n.key}`);
+    if (!acronym && learnedSet?.size === 1) acronym = [...learnedSet][0];
+    const alias = (acronym && venueAlias.get(`acr:${acronym.toLowerCase()}`)) || venueAlias.get(n.key);
+    let key: string;
+    let vtype = type;
+    if (alias) {
+      key = `alias:${slugify(alias.name)}`;
+      vtype = alias.type ?? type;
+    } else {
+      key = acronym ? `acr:${acronym.toLowerCase()}` : n.key;
+    }
+    const mapKey = `${vtype}|${key}`;
+    let acc = venues.get(mapKey);
+    if (!acc) {
+      const slug = alias ? slugify(alias.name) : acronym ? slugify(acronym) : n.key;
+      let vid = `${vtype}:${slug}`;
+      while ([...venues.values()].some((v) => v.id === vid)) vid += "-x";
+      acc = {
+        id: vid, type: vtype, alias, acronym, names: new Map(),
+        raws: new Set(), papers: new Set(), years: [], key: mapKey,
+      };
+      venues.set(mapKey, acc);
+    }
+    if (!acc.acronym && acronym) acc.acronym = acronym;
+    // Record the long name only (not a bare acronym) for fullName.
+    if (!n.acronym || slugify(n.name) !== slugify(n.acronym)) {
+      acc.names.set(n.name, (acc.names.get(n.name) ?? 0) + 1);
+    }
+    acc.raws.add(latexToUnicode(raw));
+    return acc;
+  };
+
+  // ---------- Papers ----------
+  const titleIndex = new Map<string, string[]>();
+  const usedIds = new Set<string>();
+
+  for (const e of entries) {
+    if (!PAPER_TYPES.has(e.type)) continue;
+    const f = e.fields;
+    const title = latexToUnicode(f.title ?? "").replace(/\.$/, "") || e.key;
+    const year = parseYear(f.year ?? f.date);
+    let id = `paper:${slugify(e.key) || slugify(title)}`;
+    while (usedIds.has(id)) id += "-x";
+    usedIds.add(id);
+
+    const doi = cleanDoi(f.doi);
+    const url = doi ? `https://doi.org/${doi}` : cleanUrl(f.url);
+    const featured = isTruthy(f.featured) ||
+      (f.keywords ?? "").split(/[,;]/).some((k) => k.trim().toLowerCase() === "featured");
+
+    const attrs: Record<string, unknown> = { bibkey: e.key, entryType: e.type };
+    if (year) attrs.year = year;
+    if (doi) attrs.doi = doi;
+    if (featured) attrs.featured = true;
+    if (f.url && cleanUrl(f.url) !== url) attrs.pageUrl = cleanUrl(f.url);
+    if (f.eprint && /arxiv/i.test(f.archiveprefix ?? f.eprinttype ?? "")) attrs.arxiv = f.eprint;
+    const node: GraphNode = { id, type: "paper", label: title, attrs };
+    if (url) node.url = url;
+    else if (attrs.arxiv) node.url = `https://arxiv.org/abs/${attrs.arxiv}`;
+    nodes.set(id, node);
+
+    const tk = stripDiacritics(title.toLowerCase()).replace(/[^a-z0-9]/g, "");
+    if (tk) titleIndex.set(tk, [...(titleIndex.get(tk) ?? []), e.key]);
+    if (!year) review.push({ kind: "missing-year", message: `"${e.key}" has no year.`, refs: [e.key] });
+
+    // Authors
+    const rawAuthors = f.author ? splitNames(f.author) : [];
+    if (rawAuthors.length === 0) {
+      review.push({ kind: "missing-authors", message: `"${e.key}" has no author field.`, refs: [e.key] });
+    }
+    let position = 0;
+    for (const raw of rawAuthors) {
+      if (raw.trim().toLowerCase() === "others") { attrs.etAl = true; continue; }
+      position++;
+      const pn = parseName(raw);
+      const k = exactKey(pn);
+      const hit = authorAlias.get(k);
+      const canonKey = hit ? exactKey(hit.canon) : k;
+      let acc = authors.get(canonKey);
+      if (!acc) {
+        const base = hit ? hit.canon : pn;
+        let aid = `author:${personSlug(base)}`;
+        while ([...authors.values()].some((a) => a.id === aid)) aid += "-x";
+        acc = { id: aid, canonKey, name: base, alias: hit?.alias, variants: new Map(), papers: new Set(), years: [] };
+        authors.set(canonKey, acc);
+      }
+      const variant = displayName(pn);
+      acc.variants.set(variant, (acc.variants.get(variant) ?? 0) + 1);
+      if (acc.papers.has(id)) continue; // same person listed twice on one paper
+      acc.papers.add(id);
+      if (year) acc.years.push(year);
+      edges.push({ id: `${acc.id}->${id}`, source: acc.id, target: id, type: "authored", attrs: { position } });
+    }
+    attrs.authorCount = position;
+
+    // Venue
+    const v = venueRaw(e);
+    if (v && !isPreprintVenue(v.raw)) {
+      const acc = resolveVenue(v.raw, v.type);
+      acc.papers.add(id);
+      if (year) acc.years.push(year);
+      edges.push({
+        id: `${id}->${acc.id}`, source: id, target: acc.id, type: "published_in",
+        attrs: year ? { year } : {},
+      });
+    } else {
+      const raw = v?.raw ?? f.journal ?? f.booktitle ?? f.howpublished ?? f.publisher ?? f.school ?? "";
+      review.push({
+        kind: "no-venue",
+        message: `"${e.key}" (@${e.type}) is not linked to a conference or journal${raw ? ` (source: "${latexToUnicode(raw)}")` : ""}.`,
+        refs: [e.key],
+      });
+    }
+  }
+
+  // ---------- Materialize author nodes ----------
+  for (const a of authors.values()) {
+    // Label: the alias's canonical name, else the most common spelling.
+    const label = a.alias
+      ? displayName(a.name)
+      : [...a.variants.entries()].sort((x, y) => y[1] - x[1] || y[0].length - x[0].length)[0][0];
+    const attrs: Record<string, unknown> = {
+      sortName: sortName(a.name),
+      paperCount: a.papers.size,
+    };
+    if (a.years.length) { attrs.firstYear = Math.min(...a.years); attrs.lastYear = Math.max(...a.years); }
+    if (a.variants.size > 1) attrs.variants = [...a.variants.keys()];
+    const node: GraphNode = { id: a.id, type: "author", label, attrs };
+    if (a.alias?.url) node.url = a.alias.url;
+    nodes.set(a.id, node);
+    if (a.variants.size > 1) {
+      merges.push({ nodeId: a.id, label, variants: [...a.variants.keys()], reason: a.alias ? "aliases file" : "same name, different formatting" });
+    }
+  }
+
+  // ---------- Materialize venue nodes ----------
+  for (const v of venues.values()) {
+    const common = [...v.names.entries()].sort((x, y) => y[1] - x[1])[0]?.[0];
+    const fullName = v.alias?.fullName ?? common;
+    const label = v.alias?.name ?? v.acronym ?? common ?? [...v.raws][0];
+    const attrs: Record<string, unknown> = { paperCount: v.papers.size };
+    if (fullName && fullName !== label) attrs.fullName = fullName;
+    if (v.acronym) attrs.acronym = v.acronym;
+    if (v.years.length) { attrs.firstYear = Math.min(...v.years); attrs.lastYear = Math.max(...v.years); }
+    const variants = [...new Set([...v.raws])];
+    if (variants.length > 1) attrs.variants = variants;
+    const node: GraphNode = { id: v.id, type: v.type, label, attrs };
+    if (v.alias?.url) node.url = v.alias.url;
+    nodes.set(v.id, node);
+    if (variants.length > 1) {
+      merges.push({
+        nodeId: v.id, label, variants,
+        reason: v.alias ? "aliases file" : v.acronym ? `same acronym (${v.acronym})` : "same name after removing years and ordinals",
+      });
+    }
+  }
+
+  // ---------- Review: ambiguous authors ----------
+  const list = [...authors.values()];
+  for (let i = 0; i < list.length; i++) {
+    for (let j = i + 1; j < list.length; j++) {
+      const A = list[i], B = list[j];
+      if (distinctPairs.has(pairKey(A.canonKey, B.canonKey))) continue;
+      const la = lastKey(A.name), lb = lastKey(B.name);
+      const ga = givenTokens(A.name.first), gb = givenTokens(B.name.first);
+      let kind: ReviewKind | null = null;
+      if (stripDiacritics(A.canonKey) === stripDiacritics(B.canonKey)) kind = "author-diacritics";
+      else if (la === lb && givenCompatible(ga, gb)) kind = "author-initials";
+      else if (
+        la.length >= 5 && levenshtein(la, lb) === 1 && ga[0] && gb[0] && ga[0][0] === gb[0][0] && givenCompatible(ga, gb)
+      ) kind = "author-typo";
+      if (!kind) continue;
+      const na = nodes.get(A.id)!.label, nb = nodes.get(B.id)!.label;
+      const why = {
+        "author-diacritics": "differ only in accents",
+        "author-initials": "could be the same person with abbreviated given names",
+        "author-typo": "have last names one letter apart (possible typo)",
+      }[kind as "author-initials"];
+      // Suggest the more frequent (then more complete) name as canonical.
+      const [keep, other] =
+        A.papers.size > B.papers.size || (A.papers.size === B.papers.size && A.name.first.length >= B.name.first.length)
+          ? [A, B] : [B, A];
+      review.push({
+        kind,
+        message: `"${na}" (${A.papers.size} paper${A.papers.size === 1 ? "" : "s"}) and "${nb}" (${B.papers.size}) ${why}. Kept as separate people.`,
+        refs: [A.id, B.id],
+        suggestion:
+          `# Same person:\n  - name: ${q(sortName(keep.name))}\n    aliases: [${q(sortName(other.name))}]\n` +
+          `# Different people:\n  - name: ${q(sortName(keep.name))}\n    distinct: [${q(sortName(other.name))}]`,
+      });
+    }
+  }
+
+  // ---------- Review: similar venues ----------
+  const vlist = [...venues.values()];
+  const venueDistinct = new Set<string>();
+  for (const v of config.venues ?? []) for (const d of v.distinct ?? []) venueDistinct.add(pairKey(slugify(v.name), slugify(d)));
+  for (let i = 0; i < vlist.length; i++) {
+    for (let j = i + 1; j < vlist.length; j++) {
+      const A = vlist[i], B = vlist[j];
+      if (A.type !== B.type) continue;
+      const na = nodes.get(A.id)!, nb = nodes.get(B.id)!;
+      if (venueDistinct.has(pairKey(slugify(na.label), slugify(nb.label)))) continue;
+      const fa = slugify(String(na.attrs.fullName ?? na.label)), fb = slugify(String(nb.attrs.fullName ?? nb.label));
+      if (venueSimilarity(fa, fb) < 0.75) continue;
+      review.push({
+        kind: "venue-similar",
+        message: `${A.type === "journal" ? "Journals" : "Conferences"} "${na.label}" and "${nb.label}" have very similar names. Kept separate.`,
+        refs: [A.id, B.id],
+        suggestion:
+          `# Same venue:\n  - name: ${q(na.label)}\n    type: ${A.type}\n    aliases: [${q(String(nb.attrs.fullName ?? nb.label))}]\n` +
+          `# Different venues:\n  - name: ${q(na.label)}\n    distinct: [${q(nb.label)}]`,
+      });
+    }
+  }
+
+  // ---------- Review: duplicate papers ----------
+  for (const keys of titleIndex.values()) {
+    if (keys.length > 1) {
+      review.push({
+        kind: "paper-duplicate",
+        message: `Entries ${keys.map((k) => `"${k}"`).join(", ")} have the same title (for example a preprint and the published version). Both are kept.`,
+        refs: keys,
+      });
+    }
+  }
+
+  // ---------- Self ----------
+  let self: string | undefined;
+  if (config.self) {
+    const k = exactKey(parseName(config.self));
+    const hit = authorAlias.get(k);
+    const acc = authors.get(hit ? exactKey(hit.canon) : k);
+    if (acc) { self = acc.id; nodes.get(acc.id)!.attrs.self = true; }
+    else review.push({ kind: "self-not-found", message: `"self: ${config.self}" does not match any author in the file.`, refs: [] });
+  }
+
+  const graph: Graph = {
+    schema: SCHEMA_VERSION,
+    meta: {
+      ...(config.title ? { title: config.title } : {}),
+      ...(self ? { self } : {}),
+      generatedAt: (opts.now ?? new Date()).toISOString(),
+      view: "full",
+      ...(opts.source ? { source: opts.source } : {}),
+    },
+    nodes: sortNodes([...nodes.values()]),
+    edges,
+  };
+  return { graph, review, merges };
+}
+
+const TYPE_ORDER = ["author", "paper", "conference", "journal"];
+function sortNodes(ns: GraphNode[]): GraphNode[] {
+  return ns.sort((a, b) =>
+    (TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type)) || a.id.localeCompare(b.id));
+}
+
+function parseYear(s?: string): number | undefined {
+  const m = s && /\b(1[5-9]\d{2}|2\d{3})\b/.exec(s);
+  return m ? Number(m[1]) : undefined;
+}
+function cleanDoi(s?: string): string | undefined {
+  if (!s) return undefined;
+  const d = latexToUnicode(s).replace(/^https?:\/\/(dx\.)?doi\.org\//i, "").replace(/^doi:\s*/i, "").trim();
+  return /^10\.\d{4,}\/\S+$/.test(d) ? d : undefined;
+}
+function cleanUrl(s?: string): string | undefined {
+  if (!s) return undefined;
+  const u = s.replace(/\\url\{|\}/g, "").replace(/\\([_%&#])/g, "$1").trim();
+  return /^https?:\/\//i.test(u) ? u : undefined;
+}
+function isTruthy(s?: string): boolean {
+  return !!s && /^(true|yes|1)$/i.test(s.replace(/[{}]/g, "").trim());
+}

@@ -1,0 +1,6 @@
+node_modules/
+dist/
+demo/out/
+bib2graph-out/
+*.log
+.DS_Store

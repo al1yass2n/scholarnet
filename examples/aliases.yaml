@@ -1,0 +1,26 @@
+# bib2graph aliases file: your hand-edited source of truth for names.
+# Run `bib2graph examples/sample.bib --aliases examples/aliases.yaml` and read
+# out/review.md for suggestions to paste here.
+
+title: "Jane Doe — Research network (sample)"
+self: "Doe, Jane"
+
+authors:
+  - name: "Doe, Jane"
+    aliases: ["Doe, J.", "Doe, Jane A."]
+    url: https://example.org/jane-doe
+
+venues:
+  - name: NeurIPS
+    type: conference
+    fullName: Conference on Neural Information Processing Systems
+    aliases: ["Advances in Neural Information Processing Systems"]
+    url: https://neurips.cc
+  - name: ICML
+    type: conference
+    url: https://icml.cc
+  - name: ACL
+    type: conference
+    fullName: Annual Meeting of the Association for Computational Linguistics
+    aliases: ["Meeting of the Association for Computational Linguistics"]
+    url: https://www.aclweb.org

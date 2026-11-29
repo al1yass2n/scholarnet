@@ -1,0 +1,63 @@
+{
+  "name": "bib2graph",
+  "version": "0.1.0",
+  "description": "Turn a BibTeX file into an interactive, embeddable research network: authors, papers, conferences and journals.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Ali (al1yass2n)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/al1yass2n/bib2graph.git"
+  },
+  "keywords": [
+    "bibtex",
+    "citation",
+    "network",
+    "graph",
+    "d3",
+    "web-component",
+    "academic",
+    "publications"
+  ],
+  "bin": {
+    "bib2graph": "dist/cli.js"
+  },
+  "main": "dist/index.js",
+  "exports": {
+    ".": "./dist/index.js",
+    "./research-graph.js": "./dist/research-graph.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc -p .",
+    "test": "tsx --test test/*.test.ts",
+    "demo": "npm run build && node dist/cli.js examples/sample.bib -a examples/aliases.yaml -o demo/out",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+  },
+  "dependencies": {
+    "d3-force": "^3.0.1",
+    "d3-shape": "^3.2.1",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/d3-force": "^3.0.10",
+    "@types/d3-selection": "^3.0.13",
+    "@types/d3-shape": "^3.2.0",
+    "@types/d3-zoom": "^3.0.9",
+    "@types/node": "^26.6.11",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "d3-selection": "^3.0.1",
+    "d3-zoom": "^3.0.1"
+  }
+}
