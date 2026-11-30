@@ -20,8 +20,8 @@ import { select, type Selection } from "d3-selection";
 import { zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
 import { layoutGraph, nodeRadius, placeLabels, yearTicks } from "../core/layout.js";
 import type { Graph, GraphEdge, GraphNode } from "../core/schema.js";
-import { SELF_RING, TYPE_STYLES, shapePath, styleFor } from "../core/style.js";
-import { arc, summary } from "../core/svg.js";
+import { PALETTES, SELF_RING, TYPE_STYLES, shapePath, styleFor, type PaletteColors } from "../core/style.js";
+import { arc, renderSvg, summary } from "../core/svg.js";
 
 interface ViewNode extends GraphNode {
   x: number;
@@ -62,8 +62,15 @@ const DARK = {
   "--rg-other": "#9c9c9c",
 };
 const vars = (o: Record<string, string>) => Object.entries(o).map(([k, v]) => `${k}: ${v};`).join(" ");
-const typeVars = (mode: "light" | "dark") =>
-  Object.values(TYPE_STYLES).map((s) => `${s.cssVar}: ${s[mode]};`).join(" ") + ` ${SELF_RING.cssVar}: ${SELF_RING[mode]};`;
+const paletteVars = (p: PaletteColors) =>
+  `${TYPE_STYLES.author.cssVar}: ${p.author}; ${TYPE_STYLES.paper.cssVar}: ${p.paper}; ` +
+  `${TYPE_STYLES.conference.cssVar}: ${p.conference}; ${TYPE_STYLES.journal.cssVar}: ${p.journal}; ${SELF_RING.cssVar}: ${p.self};`;
+const typeVars = (mode: "light" | "dark") => paletteVars(PALETTES.default[mode]);
+/** Palette presets: light rules, then dark rules (explicit and system), so dark wins when both apply. */
+const paletteCss = () => Object.entries(PALETTES).filter(([k]) => k !== "default").map(([k, p]) =>
+  `:host([palette="${k}"]) { ${paletteVars(p.light)} }
+:host([palette="${k}"][theme="dark"]) { ${paletteVars(p.dark)} }
+@media (prefers-color-scheme: dark) { :host([palette="${k}"]:not([theme="light"])) { ${paletteVars(p.dark)} } }`).join("\n");
 
 const CSS = /* css */ `
 :host {
@@ -80,10 +87,14 @@ const CSS = /* css */ `
 :host([theme="dark"]) { ${vars(DARK)} ${typeVars("dark")} }
 @media (prefers-color-scheme: dark) { :host(:not([theme="light"])) { ${vars(DARK)} ${typeVars("dark")} } }
 :host([view="compact"]) { --rg-height: 420px; }
+${paletteCss()}
+:host([transparent]) .rg { background: transparent; }
+:host([transparent]) .stage { background-image: none; }
+:host([transparent]) .side { background: transparent; }
 
 * { box-sizing: border-box; }
 button { font: inherit; color: inherit; }
-.rg { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: auto 1fr;
+.rg { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: auto auto 1fr;
   background: var(--rg-surface); border-radius: var(--rg-radius); overflow: hidden; height: var(--rg-height); isolation: isolate; }
 :host([view="compact"]) .rg { grid-template-columns: minmax(0, 1fr); }
 :host([view="compact"]) .rg.list-open { grid-template-columns: minmax(0, 1fr) 280px; }
@@ -96,9 +107,10 @@ header h2 { margin: 0; font: 600 22px/1.2 var(--rg-font-display); letter-spacing
 :host([view="compact"]) header, :host([header="none"]) header { display: none; }
 
 /* ---------- stage ---------- */
-.stage { position: relative; grid-column: 1; grid-row: 2; min-height: 0; overflow: hidden;
+.stage { position: relative; grid-column: 1; grid-row: 3; min-height: 0; overflow: hidden;
   background-image: radial-gradient(var(--rg-dot) 1px, transparent 1.2px); background-size: 22px 22px; }
-:host([view="compact"]) .stage, :host([header="none"]) .stage { grid-row: 1 / span 2; }
+:host([view="compact"]) .stage { grid-row: 1 / span 3; }
+:host([header="none"]) .stage { grid-row: 2 / span 2; }
 svg.graph { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
 svg.graph:active { cursor: grabbing; }
 :host([view="compact"]) svg.graph { cursor: default; }
@@ -208,8 +220,29 @@ svg.narrow:not(.focus) .labels text.always:not(.key) { opacity: 0; }
 .spark rect { fill: var(--rg-author); }
 .spark text { font-size: 10px; fill: var(--rg-ink-2); font-variant-numeric: tabular-nums; }
 
+/* ---------- timeline ---------- */
+.timeline { grid-column: 1; display: flex; align-items: center; gap: 12px; padding: 2px 24px 8px; font-size: 13px; color: var(--rg-ink-2); }
+:host([view="compact"]) .timeline, .timeline[hidden] { display: none; }
+.timeline .play { width: 30px; height: 30px; flex: none; border-radius: 999px; border: 1px solid var(--rg-line); background: var(--rg-card);
+  cursor: pointer; display: grid; place-items: center; transition: border-color 150ms; }
+.timeline .play:hover { border-color: var(--rg-line-strong); }
+.timeline input[type=range] { flex: 1 1 auto; max-width: 420px; accent-color: var(--rg-author); }
+.timeline output { font-variant-numeric: tabular-nums; min-width: 9ch; color: var(--rg-ink); }
+.nodes g.node.gone, .labels text.gone { opacity: 0 !important; pointer-events: none; }
+.edges path.gone { stroke-opacity: 0 !important; }
+.nodes g.node.gone .shape { transform: scale(.3); }
+
+/* ---------- menus ---------- */
+.menu { position: absolute; right: 56px; bottom: 14px; z-index: 6; background: var(--rg-card); border: 1px solid var(--rg-line);
+  border-radius: 12px; box-shadow: var(--rg-shadow); padding: 6px; min-width: 210px; }
+.menu[hidden] { display: none; }
+.menu button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: 13.5px; }
+.menu button:hover, .menu button:focus-visible { background: var(--rg-surface-2); }
+.menu small { display: block; color: var(--rg-ink-2); font-size: 12px; }
+.links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
 /* ---------- side list ---------- */
-.side { grid-column: 2; grid-row: 1 / span 2; border-left: 1px solid var(--rg-line); display: flex; flex-direction: column; min-height: 0;
+.side { grid-column: 2; grid-row: 1 / span 3; border-left: 1px solid var(--rg-line); display: flex; flex-direction: column; min-height: 0;
   background: color-mix(in srgb, var(--rg-surface-2) 55%, var(--rg-surface)); }
 :host([view="compact"]) .rg:not(.list-open) .side { display: none; }
 .search { padding: 16px 14px 8px; }
@@ -234,10 +267,10 @@ li[role="option"][aria-selected="true"] { background: color-mix(in srgb, var(--r
 .error { padding: 20px; color: var(--rg-ink-2); }
 
 @media (max-width: 760px) {
-  .rg, :host([view="compact"]) .rg.list-open { grid-template-columns: 1fr; grid-template-rows: auto minmax(320px, 1fr) auto; height: auto; }
-  .stage { grid-row: 2; height: max(340px, calc(var(--rg-height) * .7)); }
-  :host([view="compact"]) .stage { grid-row: 1 / span 2; }
-  .side { grid-column: 1; grid-row: 3; border-left: 0; border-top: 1px solid var(--rg-line); max-height: 420px; }
+  .rg, :host([view="compact"]) .rg.list-open { grid-template-columns: 1fr; grid-template-rows: auto auto minmax(320px, 1fr) auto; height: auto; }
+  .stage { grid-row: 3; height: max(340px, calc(var(--rg-height) * .7)); }
+  :host([view="compact"]) .stage { grid-row: 1 / span 3; }
+  .side { grid-column: 1; grid-row: 4; border-left: 0; border-top: 1px solid var(--rg-line); max-height: 420px; }
   .tools { flex-direction: row; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
@@ -257,10 +290,15 @@ function safeUrl(u: unknown): string | undefined {
 }
 
 const SEARCH_ICON = `<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M11 11l3.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+const SUN = `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+const MOON = `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.6A5.6 5.6 0 0 1 6.4 2.5a5.6 5.6 0 1 0 7.1 7.1z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+const DOWNLOAD = `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const PLAY = `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></svg>`;
+const PAUSE = `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 2h2v8H3zM7 2h2v8H7z" fill="currentColor"/></svg>`;
 const EXT = `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5h5v5M9.5 2.5 3 9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 export class ResearchGraph extends HTMLElement {
-  static observedAttributes = ["src", "view", "labels", "full-view-href", "header"];
+  static observedAttributes = ["src", "view", "labels", "full-view-href", "header", "theme"];
 
   #graph?: Graph;
   #nodes: ViewNode[] = [];
@@ -278,6 +316,11 @@ export class ResearchGraph extends HTMLElement {
   #resize?: ResizeObserver;
   #ids = new Map<string, string>();
   #returnFocus?: HTMLElement | null;
+  /** Show papers up to this year (undefined: all). */
+  #until?: number;
+  #playTimer?: number;
+  /** Ids currently shown, after type filters and the year slider. */
+  #vis = new Set<string>();
 
   constructor() {
     super();
@@ -292,10 +335,11 @@ export class ResearchGraph extends HTMLElement {
   select(id?: string) { this.#select(id, { center: true }); }
 
   connectedCallback() { if (!this.#graph) this.#load(); }
-  disconnectedCallback() { this.#resize?.disconnect(); }
+  disconnectedCallback() { this.#resize?.disconnect(); this.#stopPlay(); }
 
   attributeChangedCallback(name: string, oldV: string | null, newV: string | null) {
     if (oldV === newV || !this.isConnected) return;
+    if (name === "theme") { this.#syncThemeButton(); return; }
     if (name === "src") this.#load();
     else if (this.#graph) this.#render();
   }
@@ -345,6 +389,8 @@ export class ResearchGraph extends HTMLElement {
     }
     this.#selected = undefined;
     this.#transform = zoomIdentity;
+    this.#until = undefined;
+    this.#computeVisible();
     this.#render();
     this.dispatchEvent(new CustomEvent("graph-load", { detail: { graph: laid } }));
   }
@@ -369,6 +415,7 @@ export class ResearchGraph extends HTMLElement {
     this.#root.innerHTML = `<style>${CSS}</style>
 <div class="rg" part="root">
   <header part="header"><h2>${esc(title)}</h2><div class="stats">${this.#statsHtml()}</div></header>
+  ${this.#timelineHtml()}
   <div class="stage" part="stage">
     <svg class="graph" role="img" aria-label="${esc(title)}. ${esc(summary(g))} Use the list to explore it with a keyboard.">
       <defs><radialGradient id="rg-halo"><stop offset="0" stop-color="var(${SELF_RING.cssVar})" stop-opacity=".38"/><stop offset="1" stop-color="var(${SELF_RING.cssVar})" stop-opacity="0"/></radialGradient></defs>
@@ -378,7 +425,8 @@ export class ResearchGraph extends HTMLElement {
       `<button type="button" class="chip" data-type="${esc(t)}" aria-pressed="${!this.#hidden.has(t)}">${swatch(t)}${esc(styleFor(t).plural)} <span class="n">${count(t)}</span></button>`).join("")}</div>
     ${compact
       ? `<div class="caption">${href ? `<a href="${esc(href)}" part="full-link">Explore the full network →</a>` : ""}<button type="button" class="toggle-list" aria-expanded="false">Browse as a list</button></div><div class="hint" aria-hidden="true">Click any node for details</div>`
-      : `<div class="tools"><button type="button" data-zoom="in" aria-label="Zoom in">+</button><button type="button" data-zoom="out" aria-label="Zoom out">−</button><button type="button" data-zoom="reset" aria-label="Reset view">⤢</button></div>`}
+      : `<div class="tools"><button type="button" data-zoom="in" aria-label="Zoom in">+</button><button type="button" data-zoom="out" aria-label="Zoom out">−</button><button type="button" data-zoom="reset" aria-label="Reset view">⤢</button><button type="button" class="theme-btn" aria-label="Switch to dark theme"></button><button type="button" class="dl-btn" aria-label="Download image" aria-haspopup="menu" aria-expanded="false">${DOWNLOAD}</button></div>
+      <div class="menu" role="menu" hidden><button type="button" role="menuitem" data-export="png">PNG image<small>For slides and documents</small></button><button type="button" role="menuitem" data-export="svg">SVG image<small>Sharp at any size, for print and CVs</small></button></div>`}
     <div class="tip" aria-hidden="true"></div>
     <section class="card" part="card" role="dialog" aria-modal="false" aria-labelledby="card-title" tabindex="-1" hidden></section>
   </div>
@@ -401,10 +449,11 @@ export class ResearchGraph extends HTMLElement {
   }
 
   #statsHtml(): string {
-    const n = (t: string) => this.#nodes.filter((x) => x.type === t).length;
-    const people = n("author") - (this.#self ? 1 : 0);
+    const shown = this.#nodes.filter((x) => this.#vis.has(x.id) || (this.#hidden.has(x.type) && this.#until === undefined));
+    const n = (t: string) => shown.filter((x) => x.type === t).length;
+    const people = n("author") - (this.#self && shown.some((x) => x.id === this.#self) ? 1 : 0);
     const venues = n("conference") + n("journal");
-    const years = this.#nodes.map((x) => x.attrs.year).filter((y): y is number => typeof y === "number");
+    const years = shown.filter((x) => x.type === "paper").map((x) => x.attrs.year).filter((y): y is number => typeof y === "number");
     const span = years.length ? (Math.min(...years) === Math.max(...years) ? `${years[0]}` : `${Math.min(...years)}–${Math.max(...years)}`) : "";
     const parts = [
       `<span><b>${n("paper")}</b> papers</span>`,
@@ -544,7 +593,8 @@ export class ResearchGraph extends HTMLElement {
         const t = b.dataset.type!;
         if (this.#hidden.has(t)) this.#hidden.delete(t); else this.#hidden.add(t);
         b.setAttribute("aria-pressed", String(!this.#hidden.has(t)));
-        if (this.#selected && this.#hidden.has(this.#byId.get(this.#selected)!.type)) this.#select(undefined);
+        this.#computeVisible();
+        if (this.#selected && !this.#vis.has(this.#selected)) this.#select(undefined);
         this.#applyHidden();
         this.#renderList();
         this.#highlight(this.#selected);
@@ -556,6 +606,36 @@ export class ResearchGraph extends HTMLElement {
         if (k === "reset") this.#animateTo(zoomIdentity);
         else this.#animateTo(this.#transform.scale(k === "in" ? 1.4 : 1 / 1.4), true);
       }));
+    r.querySelector(".play")?.addEventListener("click", () => this.#togglePlay());
+    r.querySelector<HTMLInputElement>("#yr")?.addEventListener("input", (ev) => {
+      this.#stopPlay();
+      this.#setUntil(Number((ev.target as HTMLInputElement).value));
+    });
+    r.querySelector(".theme-btn")?.addEventListener("click", () => this.#toggleTheme());
+    this.#syncThemeButton();
+    matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => this.#syncThemeButton());
+    r.querySelector(".dl-btn")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      this.#setMenu(r.querySelector<HTMLElement>(".menu")!.hidden !== false);
+    });
+    const menu = r.querySelector<HTMLElement>(".menu");
+    menu?.addEventListener("click", (ev) => {
+      const b = (ev.target as Element).closest<HTMLElement>("[data-export]");
+      if (!b) return;
+      this.#setMenu(false);
+      this.#export(b.dataset.export as "png" | "svg");
+    });
+    menu?.addEventListener("keydown", (ev) => {
+      const items = [...menu.querySelectorAll<HTMLButtonElement>("button")];
+      const i = items.indexOf(r.activeElement as HTMLButtonElement);
+      if (ev.key === "Escape") { this.#setMenu(false); r.querySelector<HTMLButtonElement>(".dl-btn")?.focus(); }
+      else if (ev.key === "ArrowDown") { ev.preventDefault(); items[(i + 1) % items.length].focus(); }
+      else if (ev.key === "ArrowUp") { ev.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+    });
+    r.querySelector(".rg")?.addEventListener("click", (ev) => {
+      if (menu && !menu.hidden && !(ev.target as Element).closest(".menu,.dl-btn")) this.#setMenu(false);
+    });
+
     const toggle = r.querySelector<HTMLButtonElement>(".toggle-list");
     toggle?.addEventListener("click", () => this.#setListOpen(!r.querySelector(".rg")!.classList.contains("list-open"), true));
 
@@ -592,6 +672,10 @@ export class ResearchGraph extends HTMLElement {
         t.closest("section")?.querySelectorAll<HTMLElement>("li[hidden]").forEach((li) => (li.hidden = false));
         t.remove();
       } else if (t.dataset.act === "cite") this.#copyCitation(t);
+      else if (t.dataset.act === "bibtex") {
+        const n = this.#selected ? this.#byId.get(this.#selected) : undefined;
+        if (typeof n?.attrs.bibtex === "string") this.#copy(t, n.attrs.bibtex, "Copy BibTeX", "BibTeX copied.");
+      }
     });
   }
 
@@ -616,7 +700,7 @@ export class ResearchGraph extends HTMLElement {
       const hay = fold([n.label, n.attrs.fullName, n.attrs.acronym, n.attrs.year, ...((n.attrs.variants as string[]) ?? [])].filter(Boolean).join(" "));
       return terms.every((t) => hay.includes(t));
     };
-    const visible = this.#nodes.filter((n) => !this.#hidden.has(n.type) && matches(n));
+    const visible = this.#nodes.filter((n) => this.#vis.has(n.id) && matches(n));
     const groups = new Map<string, ViewNode[]>();
     for (const n of visible) groups.set(n.type, [...(groups.get(n.type) ?? []), n]);
 
@@ -685,7 +769,26 @@ export class ResearchGraph extends HTMLElement {
   }
 
   #neighbors(id: string): Link[] {
-    return (this.#adj.get(id) ?? []).filter((x) => !this.#hidden.has(x.node.type));
+    return (this.#adj.get(id) ?? []).filter((x) => this.#vis.has(x.node.id));
+  }
+
+  get #years(): [number, number] | undefined {
+    const ys = this.#nodes.filter((n) => n.type === "paper").map(year).filter(Boolean);
+    return ys.length ? [Math.min(...ys), Math.max(...ys)] : undefined;
+  }
+
+  /** Recompute which nodes show, from the type filters and the year slider. */
+  #computeVisible() {
+    const until = this.#until;
+    const paperOk = (p: ViewNode) => until === undefined || (year(p) > 0 && year(p) <= until);
+    const vis = new Set<string>();
+    for (const n of this.#nodes) {
+      if (this.#hidden.has(n.type)) continue;
+      if (n.type === "paper") { if (paperOk(n)) vis.add(n.id); continue; }
+      const papers = (this.#adj.get(n.id) ?? []).filter((x) => x.node.type === "paper").map((x) => x.node);
+      if (papers.length === 0 || papers.some(paperOk)) vis.add(n.id);
+    }
+    this.#vis = vis;
   }
 
   #highlight(id?: string) {
@@ -708,12 +811,156 @@ export class ResearchGraph extends HTMLElement {
   #applyHidden() {
     const svg = this.#svg;
     if (!svg) return;
-    const h = this.#hidden;
-    svg.selectAll<SVGGElement, ViewNode>(".nodes g.node").style("display", (d) => (h.has(d.type) ? "none" : null));
-    svg.selectAll<SVGTextElement, ViewNode>(".labels text").style("display", (d) => (h.has(d.type) ? "none" : null));
-    svg.selectAll<SVGPathElement, GraphEdge>(".edges path").style("display", (e) =>
-      h.has(this.#byId.get(e.source)!.type) || h.has(this.#byId.get(e.target)!.type) ? "none" : null);
+    const v = this.#vis;
+    svg.selectAll<SVGGElement, ViewNode>(".nodes g.node").classed("gone", (d) => !v.has(d.id));
+    svg.selectAll<SVGTextElement, ViewNode>(".labels text").classed("gone", (d) => !v.has(d.id));
+    svg.selectAll<SVGPathElement, GraphEdge>(".edges path").classed("gone", (e) => !v.has(e.source) || !v.has(e.target));
+    const stats = this.#root.querySelector(".stats");
+    if (stats) stats.innerHTML = this.#statsHtml();
   }
+
+  // ================================================================ timeline
+
+  #timelineHtml(): string {
+    const ys = this.#years;
+    if (!ys || ys[0] === ys[1] || this.#compact) return "";
+    const v = this.#until ?? ys[1];
+    return `<div class="timeline" part="timeline">
+  <button type="button" class="play" aria-label="Play: show the network growing year by year">${PLAY}</button>
+  <label class="sr" for="yr">Show papers up to year</label>
+  <input id="yr" type="range" min="${ys[0]}" max="${ys[1]}" step="1" value="${v}" aria-valuetext="${this.#until ? `Up to ${v}` : "All years"}" />
+  <output for="yr">${this.#until ? `Up to ${v}` : `All years`}</output>
+</div>`;
+  }
+
+  #setUntil(y: number | undefined) {
+    const ys = this.#years;
+    if (!ys) return;
+    this.#until = y === undefined || y >= ys[1] ? undefined : Math.max(ys[0], y);
+    this.#computeVisible();
+    this.#applyHidden();
+    this.#renderList();
+    if (this.#selected && !this.#vis.has(this.#selected)) this.#select(undefined);
+    else { this.#highlight(this.#selected); if (this.#selected) this.#renderCard(); }
+    const input = this.#root.querySelector<HTMLInputElement>("#yr");
+    const out = this.#root.querySelector("output");
+    const text = this.#until ? `Up to ${this.#until}` : "All years";
+    if (input) { input.value = String(this.#until ?? ys[1]); input.setAttribute("aria-valuetext", text); }
+    if (out) out.textContent = text;
+  }
+
+  #togglePlay() {
+    if (this.#playTimer !== undefined) { this.#stopPlay(); return; }
+    const ys = this.#years;
+    if (!ys) return;
+    if (this.#until === undefined) this.#setUntil(ys[0]);
+    const btn = this.#root.querySelector<HTMLButtonElement>(".play");
+    if (btn) { btn.innerHTML = PAUSE; btn.setAttribute("aria-label", "Pause"); }
+    this.#playTimer = window.setInterval(() => {
+      const next = (this.#until ?? ys[1]) + 1;
+      this.#setUntil(next);
+      if (this.#until === undefined) this.#stopPlay();
+    }, 1100);
+  }
+
+  #stopPlay() {
+    if (this.#playTimer !== undefined) clearInterval(this.#playTimer);
+    this.#playTimer = undefined;
+    const btn = this.#root.querySelector<HTMLButtonElement>(".play");
+    if (btn) { btn.innerHTML = PLAY; btn.setAttribute("aria-label", "Play: show the network growing year by year"); }
+  }
+
+  // ================================================================ theme & export
+
+  get #isDark(): boolean {
+    const t = this.getAttribute("theme");
+    return t === "dark" || (t !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+  }
+
+  #syncThemeButton() {
+    const b = this.#root.querySelector<HTMLButtonElement>(".theme-btn");
+    if (!b) return;
+    const dark = this.#isDark;
+    b.innerHTML = dark ? SUN : MOON;
+    b.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
+  }
+
+  #toggleTheme() {
+    const next = this.#isDark ? "light" : "dark";
+    this.setAttribute("theme", next);
+    this.dispatchEvent(new CustomEvent("theme-change", { detail: { theme: next } }));
+  }
+
+  /** The visible graph as a standalone SVG, in the colours on screen right now. */
+  toSVG(): string {
+    const g = this.#graph;
+    if (!g) return "";
+    const cs = getComputedStyle(this);
+    const v = (k: string) => cs.getPropertyValue(k).trim() || undefined;
+    const sub: Graph = {
+      ...g,
+      nodes: g.nodes.filter((n) => this.#vis.has(n.id)),
+      edges: g.edges.filter((e) => this.#vis.has(e.source) && this.#vis.has(e.target)),
+    };
+    return renderSvg(sub, {
+      theme: this.#isDark ? "dark" : "light",
+      background: !this.hasAttribute("transparent"),
+      title: true,
+      colors: {
+        author: v("--rg-author"), paper: v("--rg-paper"), conference: v("--rg-conference"), journal: v("--rg-journal"),
+        self: v("--rg-self"), ink: v("--rg-ink"), surface: v("--rg-surface"),
+      },
+    });
+  }
+
+  /** The visible graph as a PNG (2x resolution by default). */
+  async toPNG(scale = 2): Promise<Blob> {
+    const svg = this.toSVG();
+    const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+    try {
+      const img = new Image();
+      await new Promise<void>((ok, err) => { img.onload = () => ok(); img.onerror = () => err(new Error("Could not render the image")); img.src = url; });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      const ctx = canvas.getContext("2d")!;
+      ctx.scale(scale, scale);
+      ctx.drawImage(img, 0, 0);
+      return await new Promise<Blob>((ok, err) => canvas.toBlob((b) => (b ? ok(b) : err(new Error("PNG export failed"))), "image/png"));
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  async #export(kind: "png" | "svg") {
+    const name = (this.#graph?.meta.title ?? "research-network").normalize("NFD").replace(/[̀-ͯ]/g, "")
+      .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "research-network";
+    const announce = this.#root.querySelector("#announce")!;
+    try {
+      const blob = kind === "svg" ? new Blob([this.toSVG()], { type: "image/svg+xml" }) : await this.toPNG();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${name}.${kind}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      announce.textContent = `${kind.toUpperCase()} image downloaded.`;
+    } catch (e) {
+      announce.textContent = `Could not create the image: ${(e as Error).message}`;
+    }
+  }
+
+  #setMenu(open: boolean) {
+    const menu = this.#root.querySelector<HTMLElement>(".menu");
+    const btn = this.#root.querySelector<HTMLButtonElement>(".dl-btn");
+    if (!menu || !btn) return;
+    menu.hidden = !open;
+    btn.setAttribute("aria-expanded", String(open));
+    if (open) menu.querySelector<HTMLButtonElement>("button")?.focus();
+  }
+
 
   // ================================================================ card
 
@@ -777,6 +1024,7 @@ ${pub || a.publisher ? `<p class="facts" style="margin-top:12px">${pub ? `<span>
   ${url ? `<a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener">${primaryLabel} ${EXT}</a>` : ""}
   ${arxiv && arxiv !== url ? `<a class="btn" href="${esc(arxiv)}" target="_blank" rel="noopener">arXiv ${EXT}</a>` : ""}
   <button type="button" class="btn" data-act="cite">Copy citation</button>
+  ${typeof a.bibtex === "string" ? `<button type="button" class="btn" data-act="bibtex">Copy BibTeX</button>` : ""}
 </div>
 ${a.doi ? `<p class="facts" style="margin:10px 0 0"><span>DOI ${esc(a.doi)}</span></p>` : ""}`;
   }
@@ -803,7 +1051,20 @@ ${a.doi ? `<p class="facts" style="margin:10px 0 0"><span>DOI ${esc(a.doi)}</spa
 ${this.#sparkline(papers)}
 ${coList.length ? `<h4>${isSelf ? "Collaborators" : "Coauthors"}</h4><div class="people">${coList.slice(0, 12).map((c) => this.#personChip(c.node, c.k)).join("")}${coList.length > 12 ? `<span class="etal">+${coList.length - 12} more</span>` : ""}</div>` : ""}
 ${this.#paperRows(papers, isSelf || !this.#self ? "Papers" : "Papers in this record")}
-${url ? `<div class="actions"><a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener">Visit homepage ${EXT}</a></div>` : ""}`;
+${this.#profileLinks(n, url)}`;
+  }
+
+  /** Homepage and researcher profiles, only when given in the aliases file. */
+  #profileLinks(n: ViewNode, homepage?: string): string {
+    const links = (n.attrs.links ?? {}) as Record<string, string>;
+    const items: string[] = [];
+    if (homepage) items.push(`<a class="btn primary" href="${esc(homepage)}" target="_blank" rel="noopener">Homepage ${EXT}</a>`);
+    const names: [string, string][] = [["scholar", "Google Scholar"], ["orcid", "ORCID"], ["dblp", "DBLP"]];
+    for (const [k, label] of names) {
+      const u = safeUrl(links[k]);
+      if (u) items.push(`<a class="btn" href="${esc(u)}" target="_blank" rel="noopener">${label} ${EXT}</a>`);
+    }
+    return items.length ? `<div class="actions">${items.join("")}</div>` : "";
   }
 
   #venueCard(n: ViewNode): string {
@@ -864,11 +1125,15 @@ ${url ? `<div class="actions"><a class="btn primary" href="${esc(url)}" target="
       venue ? `${venue.attrs.fullName ?? venue.label}.` : "",
       a.doi ? `https://doi.org/${a.doi}` : n.url ?? "",
     ].filter(Boolean).join(" ");
+    this.#copy(btn, text, "Copy citation", "Citation copied.");
+  }
+
+  async #copy(btn: HTMLElement, text: string, label: string, done: string) {
     let ok = false;
     try { await navigator.clipboard.writeText(text); ok = true; } catch { /* clipboard unavailable */ }
     btn.textContent = ok ? "Copied ✓" : "Copy failed";
-    this.#root.querySelector("#announce")!.textContent = ok ? "Citation copied." : "Could not copy the citation.";
-    setTimeout(() => { btn.textContent = "Copy citation"; }, 1600);
+    this.#root.querySelector("#announce")!.textContent = ok ? done : "Could not copy to the clipboard.";
+    setTimeout(() => { btn.textContent = label; }, 1600);
   }
 
   /** Place the card beside its node, or as a bottom sheet on small screens. */

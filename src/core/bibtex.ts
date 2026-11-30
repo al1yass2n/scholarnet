@@ -13,6 +13,10 @@ export interface BibEntry {
   fields: Record<string, string>;
   /** 1-based line where the entry starts, for error messages. */
   line: number;
+  /** Entry type as written in the file, before normalization. */
+  sourceType?: string;
+  /** Fields as written (BibLaTeX names kept), for re-export. */
+  rawFields?: Record<string, string>;
 }
 
 export interface BibParseResult {
@@ -175,4 +179,15 @@ class ParseError extends Error {
   constructor(message: string, public pos: number) {
     super(message);
   }
+}
+
+/** Fields that are private, bulky or tool-specific, left out of exported BibTeX. */
+const PRIVATE_FIELDS = /^(file|abstract|annote|annotation|groups|owner|timestamp|mendeley-.*|_.*|featured|keywords|comment|read|rating|priority|qualityassured)$/i;
+
+/** Re-serialize an entry as clean BibTeX (macros already expanded). */
+export function toBibtex(e: BibEntry): string {
+  const fields = Object.entries(e.rawFields ?? e.fields).filter(([k, v]) => v && !PRIVATE_FIELDS.test(k));
+  const width = Math.max(0, ...fields.map(([k]) => k.length));
+  const body = fields.map(([k, v]) => `  ${k.padEnd(width)} = {${v.replace(/\s+/g, " ").trim()}}`).join(",\n");
+  return `@${e.sourceType ?? e.type}{${e.key.replace(/~\d+$/, "")},\n${body}\n}`;
 }

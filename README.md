@@ -7,11 +7,14 @@ Turn a BibTeX file into an interactive research network you can embed in any web
 bib2graph reads your `.bib` file and builds a graph with four kinds of nodes: **authors**, **papers**, **conferences** and **journals**. Authors link to the papers they wrote, and papers link to the conference or journal where they appeared. You get:
 
 - **`<research-graph>`**, a web component that works in any site (plain HTML, Hugo, Jekyll, Astro, WordPress, Quarto...). It shows the graph next to a searchable, keyboard-accessible list. Clicking a node opens a details card:
-  - **Paper**: kind (journal article, conference paper, talk or poster, preprint...), authors in order, venue, volume and pages, a **Read paper** link (DOI, URL or arXiv) and **Copy citation**.
-  - **Author**: papers per year, coauthors ranked by shared papers, every paper, homepage link.
+  - **Paper**: kind (journal article, conference paper, talk or poster, preprint...), authors in order, venue, volume and pages, a **Read paper** link (DOI, URL or arXiv), **Copy citation** and **Copy BibTeX**.
+  - **Author**: papers per year, coauthors ranked by shared papers, every paper, and homepage, Google Scholar, ORCID and DBLP links when you provide them.
   - **Venue**: full name, papers published there, website link.
 
   Every item in a card is clickable, so visitors can keep walking through your record.
+- **A year slider** with a play button that shows your network growing, year by year.
+- **Themes**: light and dark (with a toggle for visitors), four colour presets, or your site's own colours.
+- **One-click export** of what's on screen as PNG (slides, documents) or SVG (print, CVs).
 - **A curated homepage graphic**, as a compact embed or a static `home.svg`.
 - **A review report** listing names that *might* be the same person or venue. bib2graph never merges by guessing. You decide, in a small aliases file.
 
@@ -59,6 +62,9 @@ Try it on the sample data with `npm run demo`, then open `demo/index.html` throu
 | `theme` | `auto` (default, follows the visitor's system), `light` or `dark` |
 | `labels` | How many of the most connected people and venues are labelled |
 | `full-view-href` | Compact view only: link to the full graph |
+| `palette` | `default`, `sunset`, `forest` or `mono` (shapes still tell types apart in print) |
+| `transparent` | No background, so the graph sits directly on your page |
+| `header` | `none` hides the built-in title, summary and year slider |
 
 **Styling.** Override CSS custom properties on the element to match your site:
 
@@ -80,6 +86,10 @@ research-graph {
 Parts are exposed for deeper styling: `::part(root)`, `::part(header)`, `::part(stage)`, `::part(card)`, `::part(panel)`. Use `header="none"` to hide the built-in title and summary.
 
 **Behaviour.** Papers are placed left to right by year, with a faint year axis underneath. Hover highlights a node's neighbours; click opens its card. Esc closes the card and returns focus. Animations are skipped for visitors who prefer reduced motion. Your own node (`self`) gets a soft halo.
+
+**Matching your site.** Pick a `palette`, add `transparent`, then override any colour with the CSS variables above. Exports use exactly the colours on screen. Visitors can switch light/dark with the moon/sun button; the element fires `theme-change`, so your site can follow along.
+
+**Methods.** `element.toSVG()` returns the visible graph as an SVG string, and `await element.toPNG(scale)` returns a PNG `Blob`.
 
 **Events.** `node-select` fires with `event.detail.node` (or `null`), and `graph-load` fires when data is ready. Call `element.select("author:doe-jane")` to select a node from your own code.
 
@@ -124,6 +134,9 @@ authors:
   - name: "Doe, Jane"
     aliases: ["Doe, J.", "Doe, Jane A."]   # same person
     url: https://janedoe.example
+    orcid: 0000-0002-1825-0097             # checksum-verified
+    scholar: abcdEFGHijkl                  # Google Scholar user id or profile URL
+    dblp: 123/4567                         # DBLP pid or profile URL
   - name: "Smith, John"
     distinct: ["Smith, J."]                # different people: stop flagging
 
@@ -134,6 +147,8 @@ venues:
     aliases: ["Advances in Neural Information Processing Systems"]
     url: https://neurips.cc
 ```
+
+Profile links are only ever taken from this file. An ID that doesn't validate (for example an ORCID with a wrong check digit) is reported in `review.md` and not shown.
 
 The CLI picks up `aliases.yaml` next to your `.bib` automatically, or use `--aliases path`.
 

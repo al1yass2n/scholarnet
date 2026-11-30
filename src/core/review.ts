@@ -16,7 +16,7 @@ const SECTIONS: { title: string; kinds: ReviewKind[]; help: string }[] = [
   { title: "Duplicates", kinds: ["duplicate", "duplicate-key", "paper-duplicate"], help: "Entries with the same DOI are the same work, so only the first is kept. Entries that only share a title are both kept (for example a talk and a later paper); remove one from the .bib if they are the same work." },
   { title: "Skipped or reinterpreted entries", kinds: ["skipped", "unknown-type"], help: "" },
   { title: "Entries without a conference or journal", kinds: ["no-venue"], help: "Preprints, theses, reports and books are shown as papers without a venue link. Nothing was invented for them." },
-  { title: "Incomplete entries", kinds: ["missing-authors", "missing-year", "missing-title", "self-not-found"], help: "These are still shown, with what information there is." },
+  { title: "Incomplete entries", kinds: ["missing-authors", "missing-year", "missing-title", "self-not-found", "invalid-link"], help: "These are still shown, with what information there is." },
 ];
 
 export function renderReview(result: BuildResult, parse: BibParseResult, source = "input.bib"): string {

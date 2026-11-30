@@ -9,6 +9,11 @@ authors:
   - name: "Doe, Jane"
     aliases: ["Doe, J.", "Doe, Jane A."]
     url: https://example.org/jane-doe
+    # Profile links appear on the person's card. ORCID iDs are checksum-verified.
+    # (0000-0002-1825-0097 is ORCID's own fictional test researcher.)
+    orcid: 0000-0002-1825-0097
+    # scholar: abcdEFGHijkl      # Google Scholar user id or profile URL
+    # dblp: 123/4567             # DBLP pid or profile URL
 
 venues:
   - name: NeurIPS

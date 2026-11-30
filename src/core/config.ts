@@ -7,6 +7,9 @@
  *     - name: "Doe, Jane"
  *       aliases: ["Doe, J.", "Doe, J. A."]
  *       url: https://example.org
+ *       orcid: 0000-0002-1825-0097     # profile links, shown on the person's card
+ *       scholar: abcdEFGHijkl          # Google Scholar user id (or profile URL)
+ *       dblp: 123/4567                 # DBLP pid (or profile URL)
  *     - name: "Smith, J."
  *       distinct: ["Smith, John"]  # different people: stop flagging this pair
  *   venues:
@@ -23,6 +26,9 @@ export interface AuthorAlias {
   aliases?: string[];
   distinct?: string[];
   url?: string;
+  orcid?: string;
+  scholar?: string;
+  dblp?: string;
 }
 
 export interface VenueAlias {

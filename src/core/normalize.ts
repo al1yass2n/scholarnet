@@ -82,7 +82,7 @@ export function normalizeEntries(entries: BibEntry[]): { entries: BibEntry[]; no
       }
       byDoi.set(doi, raw.key);
     }
-    out.push({ ...raw, type, key, fields });
+    out.push({ ...raw, type, key, fields, sourceType: raw.type, rawFields: raw.fields });
   }
   return { entries: out, notes };
 }

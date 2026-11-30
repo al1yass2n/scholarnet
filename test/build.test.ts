@@ -135,3 +135,32 @@ test("messy input from mixed tools builds without failing, and every change is r
   const ids = new Set(graph.nodes.map((n) => n.id));
   for (const e of graph.edges) assert.ok(ids.has(e.source) && ids.has(e.target));
 });
+
+test("profile links are validated, never guessed", async () => {
+  const { orcidUrl, scholarUrl, dblpUrl } = await import("../src/core/links.js");
+  assert.equal(orcidUrl("0000-0002-1825-0097"), "https://orcid.org/0000-0002-1825-0097");
+  assert.equal(orcidUrl("https://orcid.org/0000-0002-1694-233X"), "https://orcid.org/0000-0002-1694-233X");
+  assert.equal(orcidUrl("0000-0002-1825-0098"), undefined); // bad check digit
+  assert.equal(scholarUrl("https://scholar.google.fr/citations?hl=en&user=AbCdEfGhIjKl"), "https://scholar.google.com/citations?user=AbCdEfGhIjKl");
+  assert.equal(scholarUrl("not an id"), undefined);
+  assert.equal(dblpUrl("https://dblp.org/pid/123/4567.html"), "https://dblp.org/pid/123/4567");
+  const { graph, review } = buildGraph(entries, {
+    config: { authors: [{ name: "Doe, Jane", aliases: ["Doe, J."], orcid: "0000-0002-1825-0097", scholar: "bad!" }] },
+  });
+  const doe = graph.nodes.find((n) => n.label === "Jane Doe")!;
+  assert.deepEqual(doe.attrs.links, { orcid: "https://orcid.org/0000-0002-1825-0097" });
+  assert.ok(review.some((r) => r.kind === "invalid-link"));
+});
+
+test("each paper carries clean BibTeX for copying", () => {
+  const { graph } = buildGraph(entries);
+  const bib = String(graph.nodes.find((n) => n.attrs.bibkey === "doe2019calibration")!.attrs.bibtex);
+  assert.match(bib, /^@inproceedings\{doe2019calibration,/);
+  assert.match(bib, /booktitle = \{Proceedings of the International Conference on Machine Learning 2019\}/); // macro expanded
+  assert.ok(!/featured/.test(String(graph.nodes.find((n) => n.attrs.bibkey === "muller2019survey")!.attrs.bibtex)));
+  assert.ok(!buildGraph(entries, { bibtex: false }).graph.nodes.some((n) => n.attrs.bibtex));
+  // Re-parsing the exported BibTeX gives the same entry back.
+  const again = parseBibtex(bib).entries[0];
+  assert.equal(again.key, "doe2019calibration");
+  assert.equal(again.fields.title, "Calibration of Structured Predictors");
+});

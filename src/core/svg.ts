@@ -1,21 +1,33 @@
-/** Render a laid-out graph as a static, self-contained SVG (for homepages, print, social cards). */
+/** Render a laid-out graph as a static, self-contained SVG (homepages, slides, CVs, print). */
 import { nodeRadius, placeLabels, yearTicks } from "./layout.js";
 import type { Graph } from "./schema.js";
-import { SELF_RING, shapePath, styleFor } from "./style.js";
+import { PALETTES, shapePath, type PaletteColors } from "./style.js";
 
 export interface SvgOptions {
-  width?: number;
-  height?: number;
   theme?: "light" | "dark";
+  /** Named preset from PALETTES (default "default"). */
+  palette?: string;
+  /** Explicit colours; override the palette (the web component passes its live CSS colours). */
+  colors?: Partial<PaletteColors> & { ink?: string; surface?: string };
+  /** Fill the background (default: transparent, so it sits on any page). */
+  background?: boolean;
+  /** Draw the graph title in the top-left corner. */
+  title?: boolean;
   /** Label the self node and the N most connected other nodes. */
   labels?: number;
+  /** Year axis under the graph (default true). */
+  axis?: boolean;
 }
 
 export function renderSvg(graph: Graph, opts: SvgOptions = {}): string {
-  const W = opts.width ?? 1000, H = opts.height ?? 640;
   const theme = opts.theme ?? "light";
-  const ink = theme === "dark" ? "#efefef" : "#1f1f1f";
-  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  const pal = { ...(PALETTES[opts.palette ?? "default"] ?? PALETTES.default)[theme], ...stripUndef(opts.colors ?? {}) } as PaletteColors;
+  const ink = opts.colors?.ink ?? (theme === "dark" ? "#eeeef0" : "#1d1d1f");
+  const surface = opts.colors?.surface ?? (theme === "dark" ? "#111318" : "#fcfbf8");
+  const color = (t: string) => (pal as unknown as Record<string, string>)[t] ?? "#8a8a8a";
+
+  const nodes = graph.nodes.filter((n) => n.x !== undefined && n.y !== undefined);
+  const byId = new Map(nodes.map((n) => [n.id, n]));
   const degree = new Map<string, number>();
   for (const e of graph.edges) {
     degree.set(e.source, (degree.get(e.source) ?? 0) + 1);
@@ -23,18 +35,25 @@ export function renderSvg(graph: Graph, opts: SvgOptions = {}): string {
   }
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
+  // Fit the drawing to its content.
+  const xs = nodes.map((n) => n.x!), ys = nodes.map((n) => n.y!);
+  const top = opts.title ? 96 : 34;
+  const minX = Math.min(...xs) - 100, maxX = Math.max(...xs) + 100;
+  const minY = Math.min(...ys) - top, maxY = Math.max(...ys) + (opts.axis === false ? 30 : 52);
+  const W = Math.round(maxX - minX), H = Math.round(maxY - minY);
+
   const edgeSvg = graph.edges.map((e) => {
     const a = byId.get(e.source), b = byId.get(e.target);
-    if (!a || !b || a.x === undefined || b.x === undefined) return "";
+    if (!a || !b) return "";
     const dash = e.attrs?.form === "abstract" ? ' stroke-dasharray="3 3"' : "";
-    const vt = b.type === "conference" || b.type === "journal" ? styleFor(b.type) : undefined;
-    const tint = vt ? ` stroke="${theme === "dark" ? vt.dark : vt.light}" stroke-opacity="0.4"` : "";
-    return `<path d="${arc(a.x, a.y!, b.x, b.y!)}"${dash}${tint}/>`;
+    const venue = b.type === "conference" || b.type === "journal";
+    const tint = venue ? ` stroke="${color(b.type)}" stroke-opacity="0.42"` : "";
+    return `<path d="${arc(a.x!, a.y!, b.x!, b.y!)}"${dash}${tint}/>`;
   }).join("");
 
-  const others = graph.nodes.filter((n) => n.type !== "paper").length;
-  const nLabels = opts.labels ?? (others <= 24 ? others : 10);
-  const ranked = graph.nodes.filter((n) => n.type !== "paper" && n.x !== undefined)
+  const others = nodes.filter((n) => n.type !== "paper");
+  const nLabels = opts.labels ?? (others.length <= 40 ? others.length : 16);
+  const ranked = others
     .sort((a, b) => (b.id === graph.meta.self ? 1 : 0) - (a.id === graph.meta.self ? 1 : 0) ||
       (degree.get(b.id) ?? 0) - (degree.get(a.id) ?? 0))
     .slice(0, nLabels);
@@ -42,34 +61,35 @@ export function renderSvg(graph: Graph, opts: SvgOptions = {}): string {
     id: n.id, x: n.x!, y: n.y! - nodeRadius(n.type, degree.get(n.id) ?? 0) - 6, text: n.label,
   })), 12);
 
-  const nodeSvg = graph.nodes.map((n) => {
-    if (n.x === undefined) return "";
-    const st = styleFor(n.type);
+  const order = (t: string) => (t === "paper" ? 0 : 1);
+  const nodeSvg = [...nodes].sort((a, b) => order(a.type) - order(b.type)).map((n) => {
     const r = nodeRadius(n.type, degree.get(n.id) ?? 0);
-    const color = theme === "dark" ? st.dark : st.light;
     const self = graph.meta.self === n.id
-      ? `<circle r="${r * 3.2}" fill="url(#rg-halo)"/><circle r="${r + 4}" fill="none" stroke="${theme === "dark" ? SELF_RING.dark : SELF_RING.light}" stroke-width="2"/>` : "";
-    return `<g transform="translate(${n.x},${n.y})"><title>${esc(st.label)}: ${esc(n.label)}</title>${self}<path d="${shapePath(n.type, r)}" fill="${color}" stroke="${theme === "dark" ? "#191919" : "#ffffff"}" stroke-width="1.5"/></g>`;
+      ? `<circle r="${r * 3.2}" fill="url(#rg-halo)"/><circle r="${r + 4}" fill="none" stroke="${pal.self}" stroke-width="2"/>` : "";
+    return `<g transform="translate(${n.x},${n.y})"><title>${esc(n.label)}</title>${self}<path d="${shapePath(n.type, r)}" fill="${color(n.type)}" stroke="${surface}" stroke-width="1.5"/></g>`;
   }).join("");
 
-  const labelSvg = graph.nodes.filter((n) => labelled.has(n.id) && n.x !== undefined).map((n) => {
+  const labelSvg = nodes.filter((n) => labelled.has(n.id)).map((n) => {
     const r = nodeRadius(n.type, degree.get(n.id) ?? 0);
-    return `<text x="${n.x}" y="${n.y! - r - 6}">${esc(n.label)}</text>`;
+    const w = n.id === graph.meta.self ? ' font-weight="700"' : "";
+    return `<text x="${n.x}" y="${n.y! - r - 6}"${w}>${esc(n.label)}</text>`;
   }).join("");
+
+  const axisSvg = opts.axis === false ? "" : yearTicks(nodes).map((t) =>
+    `<text x="${t.x.toFixed(1)}" y="${(maxY - 14).toFixed(1)}">${t.year}</text>`).join("");
 
   const title = graph.meta.title ?? "Research network";
-  const maxY = Math.max(...graph.nodes.map((n) => n.y ?? 0));
-  const axisY = Math.min(H - 8, maxY + 34);
-  const axisSvg = yearTicks(graph.nodes).map((t) =>
-    `<text x="${t.x.toFixed(1)}" y="${axisY.toFixed(1)}">${t.year}</text>`).join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-labelledby="rg-title rg-desc">
+  const font = `system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${W} ${H}" width="${W}" height="${H}" role="img" aria-labelledby="rg-title rg-desc">
 <title id="rg-title">${esc(title)}</title>
 <desc id="rg-desc">${esc(summary(graph))}</desc>
-<defs><radialGradient id="rg-halo"><stop offset="0" stop-color="${theme === "dark" ? SELF_RING.dark : SELF_RING.light}" stop-opacity="0.38"/><stop offset="1" stop-color="${theme === "dark" ? SELF_RING.dark : SELF_RING.light}" stop-opacity="0"/></radialGradient></defs>
-<g font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="11" text-anchor="middle" fill="${ink}" fill-opacity="0.5" letter-spacing="0.5">${axisSvg}</g>
+<defs><radialGradient id="rg-halo"><stop offset="0" stop-color="${pal.self}" stop-opacity="0.38"/><stop offset="1" stop-color="${pal.self}" stop-opacity="0"/></radialGradient></defs>
+${opts.background ? `<rect x="${minX}" y="${minY}" width="${W}" height="${H}" fill="${surface}"/>` : ""}
+${opts.title ? `<text x="${minX + 28}" y="${minY + 38}" font-family="'Iowan Old Style', Charter, Palatino, Georgia, serif" font-size="22" font-weight="600" fill="${ink}">${esc(title)}</text>` : ""}
+<g font-family="${font}" font-size="11" text-anchor="middle" fill="${ink}" fill-opacity="0.5" letter-spacing="0.5">${axisSvg}</g>
 <g fill="none" stroke="${ink}" stroke-opacity="0.16" stroke-width="1">${edgeSvg}</g>
 <g>${nodeSvg}</g>
-<g font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12" text-anchor="middle" fill="${ink}" paint-order="stroke" stroke="${theme === "dark" ? "#191919" : "#ffffff"}" stroke-width="3" stroke-linejoin="round">${labelSvg}</g>
+<g font-family="${font}" font-size="12" font-weight="500" text-anchor="middle" fill="${ink}" paint-order="stroke" stroke="${surface}" stroke-width="3.5" stroke-linejoin="round">${labelSvg}</g>
 </svg>
 `;
 }
@@ -85,8 +105,12 @@ export function arc(x1: number, y1: number, x2: number, y2: number): string {
 export function summary(graph: Graph): string {
   const counts = new Map<string, number>();
   for (const n of graph.nodes) counts.set(n.type, (counts.get(n.type) ?? 0) + 1);
-  const parts = [...counts].map(([t, c]) => `${c} ${c === 1 ? styleFor(t).label : styleFor(t).plural}`.toLowerCase());
+  const plural: Record<string, string> = { author: "authors", paper: "papers", conference: "conferences", journal: "journals" };
+  const parts = [...counts].map(([t, c]) => `${c} ${c === 1 ? t : plural[t] ?? `${t}s`}`);
   return `Network of ${parts.join(", ")}, linked by authorship and publication venue.`;
 }
 
 const round = (v: number) => Math.round(v * 10) / 10;
+function stripUndef<T extends object>(o: T): Partial<T> {
+  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== "")) as Partial<T>;
+}

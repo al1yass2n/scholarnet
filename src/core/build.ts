@@ -1,5 +1,5 @@
 /** Turn parsed BibTeX entries into a typed graph plus a review report. */
-import type { BibEntry } from "./bibtex.js";
+import { toBibtex, type BibEntry } from "./bibtex.js";
 import type { AliasConfig, AuthorAlias, VenueAlias } from "./config.js";
 import { latexToUnicode, slugify, stripDiacritics } from "./latex.js";
 import {
@@ -9,6 +9,7 @@ import {
 import { SCHEMA_VERSION, type Graph, type GraphEdge, type GraphNode } from "./schema.js";
 import { isPreprintVenue, looksLikeEvent, normalizeVenue, venueSimilarity } from "./venues.js";
 import { findArxivId, normalizeEntries, titleKey } from "./normalize.js";
+import { profileLinks } from "./links.js";
 
 export type ReviewKind =
   | "author-initials"
@@ -26,7 +27,8 @@ export type ReviewKind =
   | "duplicate"
   | "duplicate-key"
   | "unknown-type"
-  | "missing-title";
+  | "missing-title"
+  | "invalid-link";
 
 export interface ReviewItem {
   kind: ReviewKind;
@@ -59,6 +61,8 @@ export interface BuildOptions {
    * (talks, posters, abstracts). The edge is marked `form: "abstract"`. Default true.
    */
   miscVenues?: boolean;
+  /** Include each entry's BibTeX (for the "Copy BibTeX" button). Default true. */
+  bibtex?: boolean;
 }
 
 const CONFERENCE_TYPES = new Set(["inproceedings"]);
@@ -209,6 +213,7 @@ export function buildGraph(rawEntries: BibEntry[], opts: BuildOptions = {}): Bui
     if (doi) attrs.doi = doi;
     if (featured) attrs.featured = true;
     if (f.url && cleanUrl(f.url) !== url) attrs.pageUrl = cleanUrl(f.url);
+    if (opts.bibtex !== false) attrs.bibtex = toBibtex(e);
     const arxiv = findArxivId(f);
     if (arxiv) attrs.arxiv = arxiv;
     for (const k of ["publisher", "pages", "volume", "number", "series"] as const) {
@@ -291,6 +296,13 @@ export function buildGraph(rawEntries: BibEntry[], opts: BuildOptions = {}): Bui
     if (a.years.length) { attrs.firstYear = Math.min(...a.years); attrs.lastYear = Math.max(...a.years); }
     if (a.variants.size > 1) attrs.variants = [...a.variants.keys()];
     if (a.corporate) attrs.organization = true;
+    if (a.alias) {
+      const { links, invalid } = profileLinks(a.alias);
+      if (Object.keys(links).length) attrs.links = links;
+      for (const bad of invalid) {
+        review.push({ kind: "invalid-link", message: `The ${bad.split(":")[0]} id for "${a.alias.name}" doesn't look valid (${bad.split(": ").slice(1).join(": ")}), so no link is shown.`, refs: [a.id] });
+      }
+    }
     const node: GraphNode = { id: a.id, type: "author", label, attrs };
     if (a.alias?.url) node.url = a.alias.url;
     nodes.set(a.id, node);

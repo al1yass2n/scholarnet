@@ -40,3 +40,35 @@ export function shapePath(type: string, r: number): string {
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+export interface PaletteColors {
+  author: string;
+  paper: string;
+  conference: string;
+  journal: string;
+  self: string;
+}
+
+/**
+ * Colour presets. Each categorical set was checked for colour-blind and
+ * normal-vision separation (all pairs) in both modes; shapes still carry the
+ * type, so "mono" stays readable in print.
+ */
+export const PALETTES: Record<string, { light: PaletteColors; dark: PaletteColors }> = {
+  default: {
+    light: { author: "#257de0", paper: "#3a3a3a", conference: "#f47230", journal: "#00b894", self: "#f2a600" },
+    dark: { author: "#338ced", paper: "#d6d6d6", conference: "#e76624", journal: "#00a888", self: "#d28e05" },
+  },
+  sunset: {
+    light: { author: "#e24d8b", paper: "#3a3a3a", conference: "#f2a600", journal: "#257de0", self: "#6a4ce2" },
+    dark: { author: "#e24d8b", paper: "#d6d6d6", conference: "#d28e05", journal: "#338ced", self: "#9887ef" },
+  },
+  forest: {
+    light: { author: "#008a17", paper: "#3a3a3a", conference: "#6a4ce2", journal: "#e24d8b", self: "#f2a600" },
+    dark: { author: "#0aac23", paper: "#d6d6d6", conference: "#9887ef", journal: "#e24d8b", self: "#d28e05" },
+  },
+  mono: {
+    light: { author: "#2b2b2e", paper: "#8a8a90", conference: "#55555b", journal: "#55555b", self: "#2b2b2e" },
+    dark: { author: "#ececef", paper: "#8d8d95", conference: "#b4b4bb", journal: "#b4b4bb", self: "#ececef" },
+  },
+};

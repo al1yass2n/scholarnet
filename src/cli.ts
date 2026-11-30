@@ -12,6 +12,7 @@ import { renderStandaloneHtml } from "./core/html.js";
 import { layoutGraph } from "./core/layout.js";
 import { renderReview } from "./core/review.js";
 import { renderSvg } from "./core/svg.js";
+import { PALETTES } from "./core/style.js";
 
 const HELP = `bib2graph: turn a BibTeX file into an interactive research network.
 
@@ -34,7 +35,9 @@ Options
       --home <mode>       homepage selection: auto | featured | recent (default auto)
       --since <year>      homepage: only papers from this year on
       --max <n>           homepage: at most n papers
-      --theme <t>         home.svg theme: light | dark (default light)
+      --theme <t>         home.svg theme: light | dark
+      --palette <name>    colours: default | sunset | forest | mono
+      --no-bibtex         don't include each entry's BibTeX (hides "Copy BibTeX") (default light)
       --no-misc-venues    don't link @misc entries (talks, posters) to the event in howpublished
       --strict            exit with code 2 if anything needs review
   -h, --help              show this help
@@ -55,6 +58,8 @@ function main(argv: string[]): number {
       theme: { type: "string" },
       strict: { type: "boolean" },
       "no-misc-venues": { type: "boolean" },
+      "no-bibtex": { type: "boolean" },
+      palette: { type: "string" },
       help: { type: "boolean", short: "h" },
     },
   });
@@ -79,6 +84,8 @@ function main(argv: string[]): number {
 
   const homeMode = (values.home ?? "auto") as "auto" | "featured" | "recent";
   if (!["auto", "featured", "recent"].includes(homeMode)) return fail("--home must be auto, featured or recent");
+  const palette = values.palette ?? "default";
+  if (!(palette in PALETTES)) return fail(`--palette must be one of: ${Object.keys(PALETTES).join(", ")}`);
   const since = values.since ? Number(values.since) : undefined;
   const max = values.max ? Number(values.max) : undefined;
   if ((since !== undefined && !Number.isInteger(since)) || (max !== undefined && !(max > 0))) {
@@ -88,7 +95,7 @@ function main(argv: string[]): number {
   // Build
   const parse = parseBibtex(readFileSync(bibPath, "utf8"));
   const source = basename(bibPath);
-  const result = buildGraph(parse.entries, { config, source, miscVenues: !values["no-misc-venues"] });
+  const result = buildGraph(parse.entries, { config, source, miscVenues: !values["no-misc-venues"], bibtex: !values["no-bibtex"] });
   if (result.graph.nodes.length === 0) return fail("No usable entries found in the .bib file.");
   const full = layoutGraph(result.graph, { width: 1200, height: 760 });
   const home = layoutGraph(curate(result.graph, { mode: homeMode, since, maxPapers: max }), { width: 1000, height: 560 });
@@ -97,14 +104,14 @@ function main(argv: string[]): number {
   const write = (name: string, data: string) => writeFileSync(join(outDir, name), data);
   write("graph.json", JSON.stringify(full, null, 2) + "\n");
   write("graph.home.json", JSON.stringify(home, null, 2) + "\n");
-  write("home.svg", renderSvg(home, { width: 1000, height: 560, theme: values.theme === "dark" ? "dark" : "light" }));
+  write("home.svg", renderSvg(home, { theme: values.theme === "dark" ? "dark" : "light", palette }));
   write("review.md", renderReview(result, parse, source));
 
   const here = dirname(fileURLToPath(import.meta.url));
   const componentPath = [join(here, "research-graph.js"), join(here, "..", "dist", "research-graph.js")].find(existsSync);
   if (componentPath) {
     copyFileSync(componentPath, join(outDir, "research-graph.js"));
-    write("index.html", renderStandaloneHtml(full, readFileSync(componentPath, "utf8")));
+    write("index.html", renderStandaloneHtml(full, readFileSync(componentPath, "utf8"), { palette }));
   } else {
     process.stderr.write("warning: web component bundle not found; run `npm run build`. Skipping index.html.\n");
   }
