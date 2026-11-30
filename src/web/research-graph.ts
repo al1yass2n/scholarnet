@@ -197,6 +197,11 @@ svg.narrow:not(.focus) .labels text.always:not(.key) { opacity: 0; }
 .caption a:hover, .caption button:hover { text-decoration-color: currentColor; }
 .hint { position: absolute; right: 16px; bottom: 16px; font-size: 12px; color: var(--rg-ink-2); z-index: 1; pointer-events: none; }
 :host(:not([view="compact"])) .hint { display: none; }
+.credit { position: absolute; left: 16px; bottom: 12px; z-index: 2; font-size: 11px; color: var(--rg-ink-2); text-decoration: none;
+  opacity: .7; transition: opacity 150ms, color 150ms; }
+.credit b { font-weight: 600; }
+.credit:hover, .credit:focus-visible { opacity: 1; color: var(--rg-ink); text-decoration: underline; text-underline-offset: 2px; }
+:host([view="compact"]) .credit { left: auto; right: 16px; bottom: auto; top: 10px; }
 .tip { position: absolute; pointer-events: none; background: var(--rg-ink); color: var(--rg-surface); padding: 5px 9px;
   border-radius: 8px; font-size: 12px; max-width: 280px; transform: translate(-50%, calc(-100% - 14px)); opacity: 0;
   transition: opacity 120ms; z-index: 4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -326,10 +331,11 @@ const PLAY = `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"
 const PAUSE = `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 2h2v8H3zM7 2h2v8H7z" fill="currentColor"/></svg>`;
 const CHEVRON = `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const LIST_KEY = "research-graph:list";
+const CREDIT_URL = "https://github.com/al1yass2n/scholarnet";
 const EXT = `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5h5v5M9.5 2.5 3 9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 export class ResearchGraph extends HTMLElement {
-  static observedAttributes = ["src", "view", "labels", "full-view-href", "header", "theme", "axis", "list", "layout"];
+  static observedAttributes = ["src", "view", "labels", "full-view-href", "header", "theme", "axis", "list", "layout", "credit"];
 
   #graph?: Graph;
   #nodes: ViewNode[] = [];
@@ -490,6 +496,7 @@ export class ResearchGraph extends HTMLElement {
       ? `<div class="caption">${href ? `<a href="${esc(href)}" part="full-link">Explore the full network →</a>` : ""}<button type="button" class="toggle-list" aria-expanded="false">Browse as a list</button></div><div class="hint" aria-hidden="true">Click any node for details</div>`
       : `<div class="tools"><button type="button" data-zoom="in" aria-label="Zoom in">+</button><button type="button" data-zoom="out" aria-label="Zoom out">−</button><button type="button" data-zoom="reset" aria-label="Reset view">⤢</button><button type="button" class="theme-btn" aria-label="Switch to dark theme"></button><button type="button" class="dl-btn" aria-label="Download image" aria-haspopup="menu" aria-expanded="false">${DOWNLOAD}</button></div>
       <div class="menu" role="menu" hidden><button type="button" role="menuitem" data-export="png">PNG image<small>For slides and documents</small></button><button type="button" role="menuitem" data-export="svg">SVG image<small>Sharp at any size, for print and CVs</small></button></div>`}
+    ${this.getAttribute("credit") === "none" ? "" : `<a class="credit" part="credit" href="${CREDIT_URL}" target="_blank" rel="noopener">Made with <b>scholarnet</b> · Build your own</a>`}
     <div class="tip" aria-hidden="true"></div>
     <section class="card" part="card" role="dialog" aria-modal="false" aria-labelledby="card-title" tabindex="-1" hidden></section>
   </div>

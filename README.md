@@ -65,6 +65,7 @@ Try it on the sample data with `npm run demo`, then open `demo/index.html` throu
 | `palette` | `default`, `sunset`, `forest` or `mono` (shapes still tell types apart in print) |
 | `transparent` | No background, so the graph sits directly on your page |
 | `header` | `none` hides the built-in title and summary |
+| `credit` | `none` hides the small "Made with scholarnet · Build your own" link in the corner. It's shown by default and links to this repository. |
 | `list` | `closed` starts with the side list hidden. Visitors show or hide it with the tab on the list's edge, and their choice is remembered. |
 | `layout` | `timeline` (opt-in) places papers left to right by year, with a year axis. Long records group older years into bands such as 2001–05; click a year or drag along the axis to show only that period. The default is a plain network layout. |
 
