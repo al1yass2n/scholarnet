@@ -8,6 +8,7 @@ import {
 } from "./names.js";
 import { SCHEMA_VERSION, type Graph, type GraphEdge, type GraphNode } from "./schema.js";
 import { isPreprintVenue, looksLikeEvent, normalizeVenue, venueSimilarity } from "./venues.js";
+import { findArxivId, normalizeEntries, titleKey } from "./normalize.js";
 
 export type ReviewKind =
   | "author-initials"
@@ -20,7 +21,12 @@ export type ReviewKind =
   | "missing-year"
   | "no-venue"
   | "self-not-found"
-  | "parse-error";
+  | "parse-error"
+  | "skipped"
+  | "duplicate"
+  | "duplicate-key"
+  | "unknown-type"
+  | "missing-title";
 
 export interface ReviewItem {
   kind: ReviewKind;
@@ -55,18 +61,19 @@ export interface BuildOptions {
   miscVenues?: boolean;
 }
 
-const CONFERENCE_TYPES = new Set(["inproceedings", "conference"]);
+const CONFERENCE_TYPES = new Set(["inproceedings"]);
 const JOURNAL_TYPES = new Set(["article"]);
-const PAPER_TYPES = new Set([
-  "article", "inproceedings", "conference", "incollection", "inbook", "book",
-  "phdthesis", "mastersthesis", "techreport", "misc", "unpublished", "online", "report", "thesis",
-]);
+/** Types whose free-text fields may name the event a talk or poster was given at. */
+const EVENT_TYPES = new Set(["misc", "unpublished"]);
 
 const q = (s: string) => JSON.stringify(s);
 
-export function buildGraph(entries: BibEntry[], opts: BuildOptions = {}): BuildResult {
+export function buildGraph(rawEntries: BibEntry[], opts: BuildOptions = {}): BuildResult {
   const config = opts.config ?? {};
   const review: ReviewItem[] = [];
+  const norm = normalizeEntries(rawEntries);
+  const entries = norm.entries;
+  for (const n of norm.notes) review.push({ kind: n.kind, message: n.message, refs: n.refs });
   const merges: MergeNote[] = [];
   const nodes = new Map<string, GraphNode>();
   const edges: GraphEdge[] = [];
@@ -89,7 +96,7 @@ export function buildGraph(entries: BibEntry[], opts: BuildOptions = {}): BuildR
 
   interface AuthorAcc {
     id: string; canonKey: string; name: PersonName; alias?: AuthorAlias;
-    variants: Map<string, number>; papers: Set<string>; years: number[];
+    variants: Map<string, number>; papers: Set<string>; years: number[]; corporate?: boolean;
   }
   const authors = new Map<string, AuthorAcc>(); // by canonical key
 
@@ -103,10 +110,15 @@ export function buildGraph(entries: BibEntry[], opts: BuildOptions = {}): BuildR
     }
   }
   const venueRaw = (e: BibEntry): { raw: string; type: "conference" | "journal"; form?: "abstract" } | null => {
-    if (JOURNAL_TYPES.has(e.type) && e.fields.journal) return { raw: e.fields.journal, type: "journal" };
-    if (CONFERENCE_TYPES.has(e.type) && e.fields.booktitle) return { raw: e.fields.booktitle, type: "conference" };
-    if (opts.miscVenues !== false && e.type === "misc" && e.fields.howpublished && looksLikeEvent(e.fields.howpublished)) {
-      return { raw: e.fields.howpublished, type: "conference", form: "abstract" };
+    const f = e.fields;
+    if (JOURNAL_TYPES.has(e.type) && f.journal) return { raw: f.journal, type: "journal" };
+    if (CONFERENCE_TYPES.has(e.type)) {
+      const raw = f.booktitle ?? [f.howpublished, f.note, f.organization].find((v) => v && looksLikeEvent(v));
+      if (raw) return { raw, type: "conference" };
+    }
+    if (opts.miscVenues !== false && EVENT_TYPES.has(e.type)) {
+      const raw = [f.howpublished, f.booktitle, f.note].find((v) => v && looksLikeEvent(v));
+      if (raw) return { raw, type: "conference", form: "abstract" };
     }
     return null;
   };
@@ -179,9 +191,9 @@ export function buildGraph(entries: BibEntry[], opts: BuildOptions = {}): BuildR
   const usedIds = new Set<string>();
 
   for (const e of entries) {
-    if (!PAPER_TYPES.has(e.type)) continue;
     const f = e.fields;
     const title = latexToUnicode(f.title ?? "").replace(/\.$/, "") || e.key;
+    if (!f.title) review.push({ kind: "missing-title", message: `"${e.key}" has no title; its citation key is shown instead.`, refs: [e.key] });
     const year = parseYear(f.year ?? f.date);
     let id = `paper:${slugify(e.key) || slugify(title)}`;
     while (usedIds.has(id)) id += "-x";
@@ -197,26 +209,35 @@ export function buildGraph(entries: BibEntry[], opts: BuildOptions = {}): BuildR
     if (doi) attrs.doi = doi;
     if (featured) attrs.featured = true;
     if (f.url && cleanUrl(f.url) !== url) attrs.pageUrl = cleanUrl(f.url);
-    if (f.eprint && /arxiv/i.test(f.archiveprefix ?? f.eprinttype ?? "")) attrs.arxiv = f.eprint;
+    const arxiv = findArxivId(f);
+    if (arxiv) attrs.arxiv = arxiv;
+    for (const k of ["publisher", "pages", "volume", "number", "series"] as const) {
+      if (f[k]) attrs[k] = latexToUnicode(f[k]);
+    }
     const node: GraphNode = { id, type: "paper", label: title, attrs };
     if (url) node.url = url;
     else if (attrs.arxiv) node.url = `https://arxiv.org/abs/${attrs.arxiv}`;
     nodes.set(id, node);
 
-    const tk = stripDiacritics(title.toLowerCase()).replace(/[^a-z0-9]/g, "");
+    const tk = f.title ? titleKey(f.title) : "";
     if (tk) titleIndex.set(tk, [...(titleIndex.get(tk) ?? []), e.key]);
     if (!year) review.push({ kind: "missing-year", message: `"${e.key}" has no year.`, refs: [e.key] });
 
     // Authors
     const rawAuthors = f.author ? splitNames(f.author) : [];
     if (rawAuthors.length === 0) {
-      review.push({ kind: "missing-authors", message: `"${e.key}" has no author field.`, refs: [e.key] });
+      review.push({
+        kind: "missing-authors",
+        message: `"${e.key}" has no author field${f.editor ? " (it lists editors, who are not shown as authors)" : ""}; the paper is shown without authors.`,
+        refs: [e.key],
+      });
     }
     let position = 0;
     for (const raw of rawAuthors) {
-      if (raw.trim().toLowerCase() === "others") { attrs.etAl = true; continue; }
+      if (/^(others|et\.? al\.?)$/i.test(raw.trim())) { attrs.etAl = true; continue; }
       position++;
-      const pn = parseName(raw);
+      const corporate = /^\{.*\}$/s.test(raw.trim()) && isWholeGroup(raw.trim());
+      const pn = corporate ? { first: "", von: "", last: latexToUnicode(raw.trim()), jr: "" } : parseName(raw);
       const k = exactKey(pn);
       const hit = authorAlias.get(k);
       const canonKey = hit ? exactKey(hit.canon) : k;
@@ -225,7 +246,7 @@ export function buildGraph(entries: BibEntry[], opts: BuildOptions = {}): BuildR
         const base = hit ? hit.canon : pn;
         let aid = `author:${personSlug(base)}`;
         while ([...authors.values()].some((a) => a.id === aid)) aid += "-x";
-        acc = { id: aid, canonKey, name: base, alias: hit?.alias, variants: new Map(), papers: new Set(), years: [] };
+        acc = { id: aid, canonKey, name: base, alias: hit?.alias, variants: new Map(), papers: new Set(), years: [], corporate };
         authors.set(canonKey, acc);
       }
       const variant = displayName(pn);
@@ -239,7 +260,7 @@ export function buildGraph(entries: BibEntry[], opts: BuildOptions = {}): BuildR
 
     // Venue
     const v = venueRaw(e);
-    if (v && !isPreprintVenue(v.raw)) {
+    if (v && !isPreprintVenue(v.raw) && !(v.type === "journal" && arxiv && /arxiv|corr/i.test(v.raw))) {
       const acc = resolveVenue(v.raw, v.type);
       acc.papers.add(id);
       if (year) acc.years.push(year);
@@ -248,6 +269,7 @@ export function buildGraph(entries: BibEntry[], opts: BuildOptions = {}): BuildR
       edges.push({ id: `${id}->${acc.id}`, source: id, target: acc.id, type: "published_in", attrs: eattrs });
     } else {
       const raw = v?.raw ?? f.journal ?? f.booktitle ?? f.howpublished ?? f.publisher ?? f.school ?? "";
+      if (arxiv || (v && isPreprintVenue(v.raw))) attrs.preprint = true;
       review.push({
         kind: "no-venue",
         message: `"${e.key}" (@${e.type}) is not linked to a conference or journal${raw ? ` (source: "${latexToUnicode(raw)}")` : ""}.`,
@@ -268,6 +290,7 @@ export function buildGraph(entries: BibEntry[], opts: BuildOptions = {}): BuildR
     };
     if (a.years.length) { attrs.firstYear = Math.min(...a.years); attrs.lastYear = Math.max(...a.years); }
     if (a.variants.size > 1) attrs.variants = [...a.variants.keys()];
+    if (a.corporate) attrs.organization = true;
     const node: GraphNode = { id: a.id, type: "author", label, attrs };
     if (a.alias?.url) node.url = a.alias.url;
     nodes.set(a.id, node);
@@ -303,6 +326,7 @@ export function buildGraph(entries: BibEntry[], opts: BuildOptions = {}): BuildR
   for (let i = 0; i < list.length; i++) {
     for (let j = i + 1; j < list.length; j++) {
       const A = list[i], B = list[j];
+      if (A.corporate || B.corporate) continue;
       if (distinctPairs.has(pairKey(A.canonKey, B.canonKey))) continue;
       const la = lastKey(A.name), lb = lastKey(B.name);
       const ga = givenTokens(A.name.first), gb = givenTokens(B.name.first);
@@ -397,6 +421,16 @@ const TYPE_ORDER = ["author", "paper", "conference", "journal"];
 function sortNodes(ns: GraphNode[]): GraphNode[] {
   return ns.sort((a, b) =>
     (TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type)) || a.id.localeCompare(b.id));
+}
+
+/** True when the braces at the start and end enclose the whole string: "{ACME Corp}" but not "{A} and {B}". */
+function isWholeGroup(s: string): boolean {
+  let depth = 0;
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === "{") depth++;
+    else if (s[i] === "}") { depth--; if (depth === 0 && i < s.length - 1) return false; }
+  }
+  return true;
 }
 
 function parseYear(s?: string): number | undefined {

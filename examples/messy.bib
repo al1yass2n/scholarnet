@@ -1,0 +1,82 @@
+﻿% A deliberately messy bibliography, mixing export styles from different tools.
+% It is used by the tests to make sure inconsistent input never breaks the build.
+
+@Article{corp2020,
+  AUTHOR       = {{World Health Organization} and Smith, Anna},
+  TITLE        = {{Global} report on things},
+  JOURNALTITLE = {The Lancet},
+  DATE         = {2020-03-01},
+  DOI          = {https://doi.org/10.1016/S0140-6736(20)30000-0}
+}
+
+@article{corp2020dup,
+  author  = {World Health Organization and Anna Smith},
+  title   = {Global Report on Things},
+  journal = {Lancet},
+  year    = {2020},
+  doi     = {10.1016/s0140-6736(20)30000-0}
+}
+
+@article{arxivonly,
+  author  = {Smith, Anna and others},
+  title   = {Scaling Things},
+  journal = {arXiv preprint arXiv:2101.00001},
+  year    = {2021}
+}
+
+@online{blogpost,
+  author = {Smith, A.},
+  title  = {Notes on Things},
+  url    = {https://example.org/notes},
+  urldate = {2024-01-01},
+  date   = {2023}
+}
+
+@inproceedings{nobooktitle,
+  author = {Smith, Anna and K{\"o}nig, J{\"u}rgen},
+  title  = {Things at a Workshop},
+  note   = {Presented at the International Workshop on Things (IWT 2022)},
+  year   = 2022
+}
+
+@presentation{talk1,
+  author     = {K\"{o}nig, J\"{u}rgen},
+  title      = {A Talk About Things},
+  eventtitle = {Things Symposium 2023},
+  date       = {2023-05}
+}
+
+@proceedings{volume,
+  editor = {Smith, Anna},
+  title  = {Proceedings of the Things Symposium},
+  year   = {2023}
+}
+
+@book{nobody,
+  editor    = {Smith, Anna},
+  title     = {Edited Volume on Things},
+  publisher = {Example Press},
+  year      = {2019}
+}
+
+@misc{notitle,
+  author = {Smith, Anna},
+  year   = {2018}
+}
+
+@article{arxivonly,
+  author  = {Smith, Anna},
+  title   = {Same Key Different Work},
+  journal = {Journal of Things},
+  year    = {2017}
+}
+
+@weirdtype{odd,
+  author = {Smith, Anna},
+  title  = {Something Unusual},
+  year   = {2016}
+}
+
+@article{broken,
+  author = {Smith, Anna,
+  title = {Unclosed

@@ -25,7 +25,10 @@ const MONTHS: Record<string, string> = {
   jul: "7", aug: "8", sep: "9", oct: "10", nov: "11", dec: "12",
 };
 
-export function parseBibtex(src: string): BibParseResult {
+export function parseBibtex(input: string): BibParseResult {
+  // Strip a UTF-8 BOM, and blank out "%" comment lines (many tools write them
+  // inside entries too). Line numbers are preserved.
+  const src = input.replace(/^\uFEFF/, "").replace(/^[ \t]*%.*$/gm, "");
   const entries: BibEntry[] = [];
   const errors: BibParseResult["errors"] = [];
   const macros: Record<string, string> = { ...MONTHS };

@@ -98,3 +98,40 @@ test("real-world venue variants: editions, '&', leading acronyms, @misc howpubli
   const off = buildGraph(es, { miscVenues: false }).graph;
   assert.equal(off.edges.filter((e) => e.type === "published_in").length, 1);
 });
+
+test("messy input from mixed tools builds without failing, and every change is reported", () => {
+  const text = readFileSync(new URL("../examples/messy.bib", import.meta.url), "utf8");
+  const parsed = parseBibtex(text);
+  assert.equal(parsed.errors.length, 1); // the unclosed entry at the end
+  const { graph, review } = buildGraph(parsed.entries);
+  const kinds = new Set(review.map((r) => r.kind));
+  for (const k of ["duplicate", "duplicate-key", "skipped", "unknown-type", "missing-title", "missing-authors"]) {
+    assert.ok(kinds.has(k as never), `expected a "${k}" review item`);
+  }
+  const paper = (key: string) => graph.nodes.find((n) => n.attrs.bibkey === key)!;
+  // BibLaTeX fields and a corporate author
+  assert.equal(paper("corp2020").attrs.year, 2020);
+  assert.ok(graph.nodes.some((n) => n.label === "World Health Organization" && n.attrs.organization));
+  assert.ok(graph.edges.some((e) => e.source === paper("corp2020").id && e.target.startsWith("journal:")));
+  // The DOI duplicate was dropped
+  assert.ok(!graph.nodes.some((n) => n.attrs.bibkey === "corp2020dup"));
+  // arXiv-only: a preprint with an arXiv link, no journal node
+  assert.equal(paper("arxivonly").attrs.arxiv, "2101.00001");
+  assert.equal(paper("arxivonly").url, "https://arxiv.org/abs/2101.00001");
+  assert.ok(paper("arxivonly").attrs.etAl);
+  assert.ok(!graph.nodes.some((n) => /arxiv/i.test(n.label) && n.type === "journal"));
+  // Venue from a note, and an event from a BibLaTeX @presentation
+  assert.ok(graph.edges.some((e) => e.source === paper("nobooktitle").id && e.target === "conference:iwt"));
+  assert.ok(graph.edges.some((e) => e.source === paper("talk1").id && e.type === "published_in" && e.attrs.form === "abstract"));
+  // Whole volumes are skipped; edited books stay, without authors
+  assert.ok(!graph.nodes.some((n) => n.attrs.bibkey === "volume"));
+  assert.ok(paper("nobody"));
+  // Duplicate key kept under a new key; unusual type kept as misc
+  assert.equal(paper("arxivonly~2").label, "Same Key Different Work");
+  assert.equal(paper("odd").attrs.entryType, "misc");
+  // LaTeX accents in both forms resolve to one person
+  assert.equal(graph.nodes.filter((n) => n.label === "Jürgen König").length, 1);
+  // Nothing dangling
+  const ids = new Set(graph.nodes.map((n) => n.id));
+  for (const e of graph.edges) assert.ok(ids.has(e.source) && ids.has(e.target));
+});
