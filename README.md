@@ -2,7 +2,7 @@
 
 Turn a BibTeX file into an interactive research network you can embed in any website.
 
-**[Live demo](https://al1yass2n.github.io/scholarnet/)** · [Stress test with 250 synthetic papers](https://al1yass2n.github.io/scholarnet/large.html)
+**[Make yours in the browser](https://al1yass2n.github.io/scholarnet/make.html)** (nothing is uploaded) · **[Live demo](https://al1yass2n.github.io/scholarnet/)** · [Stress test with 250 synthetic papers](https://al1yass2n.github.io/scholarnet/large.html)
 
 ![A research network: authors, papers, conferences and journals, with one paper selected](docs/screenshot.png)
 
@@ -16,7 +16,8 @@ bib2graph reads your `.bib` file and builds a graph with four kinds of nodes: **
   Every item in a card is clickable, so visitors can keep walking through your record.
 - **A year slider** with a play button that filters the network year by year, so visitors can watch it grow.
 - **Themes**: light and dark (with a toggle for visitors), four colour presets, or your site's own colours.
-- **One-click export** of what's on screen as PNG (slides, documents) or SVG (print, CVs).
+- **One-click export** of what's on screen as PNG (slides, documents), SVG (print, CVs) or a 1200×630 share image for X, LinkedIn and Mastodon.
+- **Lab and group graphs** from several members' `.bib` files, with each shared paper shown once.
 - **A curated homepage graphic**, as a compact embed or a static `home.svg`.
 - **A review report** listing names that *might* be the same person or venue. bib2graph never merges by guessing. You decide, in a small aliases file.
 
@@ -98,9 +99,9 @@ Parts are exposed for deeper styling: `::part(root)`, `::part(header)`, `::part(
 
 **Events.** `list-toggle` (detail `{ open }`), `layout-change`, `node-select` fires with `event.detail.node` (or `null`), and `graph-load` fires when data is ready. Call `element.select("author:doe-jane")` to select a node from your own code.
 
-### Hugo, Jekyll and others
+### Hugo, Jekyll, WordPress and others
 
-Copy the output folder into your site's static files (`static/` in Hugo, the site root in Jekyll, `public/` in Astro), then paste the HTML above into a page or template. No build plugin is needed.
+Step-by-step guides with ready-made files for Hugo (Wowchemy, Hugo Blox), Jekyll (al-folio) and WordPress are in [docs/embedding.md](docs/embedding.md).
 
 ## Recommended BibTeX format
 
@@ -228,6 +229,17 @@ If no entry is featured, the homepage shows the 15 most recent papers. Options:
 
 The curated graph always includes the real authors and venues of the chosen papers, and nothing else.
 
+## Lab and group graphs
+
+Give several `.bib` files to build one network for a lab or group. Mark members with `--member` (repeatable) or `members:` in the aliases file; they get a ring and their names are always labelled.
+
+```
+bib2graph alice.bib bob.bib carol.bib --title "Our Lab" \
+  --member "Smith, Alice" --member "Jones, Bob" --member "Lee, Carol" -o lab-out
+```
+
+The same paper often appears in several members' files. Entries in different files with the same DOI, or the same title and year, are kept once (preferring the one with a DOI or URL), and each merge is listed in `review.md`. The online maker accepts several files too. `examples/lab/` has a fictional example.
+
 ## CLI reference
 
 ```
@@ -235,12 +247,13 @@ bib2graph check <file.bib> [--fix] [--strict]
   Lists entries that break the recommended format, with a fix for each.
   Exits 1 on errors (with --strict, on warnings too). --fix asks for missing values.
 
-bib2graph <file.bib> [options]
+bib2graph <file.bib> [more.bib ...] [options]
 
   -o, --out <dir>         output directory (default ./bib2graph-out)
   -a, --aliases <file>    aliases YAML (default: aliases.yaml next to the .bib)
       --self <name>       your name as it appears in the .bib, e.g. "Doe, Jane"
       --title <text>      title shown on the graph
+      --member <name>     lab graphs: highlight a member (repeatable)
       --home <mode>       auto | featured | recent
       --since <year>      homepage: only papers from this year on
       --max <n>           homepage: at most n papers

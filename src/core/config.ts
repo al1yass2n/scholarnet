@@ -2,6 +2,7 @@
  * The aliases file: the hand-edited source of truth for merging names.
  *
  *   self: "Doe, Jane"            # your own author node (optional)
+ *   members: ["Doe, Jane", "Okafor, Chidi"]  # lab graphs: highlight these people
  *   title: "Jane Doe — Research" # optional
  *   authors:
  *     - name: "Doe, Jane"
@@ -42,6 +43,8 @@ export interface VenueAlias {
 
 export interface AliasConfig {
   self?: string;
+  /** Lab or group graphs: the group's members, highlighted like `self`. */
+  members?: string[];
   title?: string;
   authors?: AuthorAlias[];
   venues?: VenueAlias[];

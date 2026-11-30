@@ -14,5 +14,9 @@ await Promise.all([
     entryPoints: ["src/web/research-graph.ts"], outfile: "dist/research-graph.js", bundle: true,
     platform: "browser", format: "esm", target: "es2022", minify: true, legalComments: "none",
   }),
+  build({
+    entryPoints: ["src/web/maker.ts"], outfile: "dist/maker.js", bundle: true,
+    platform: "browser", format: "esm", target: "es2022", minify: true, legalComments: "none",
+  }),
 ]);
 console.log("built dist/");

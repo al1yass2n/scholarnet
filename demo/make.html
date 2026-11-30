@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Make your research network · scholarnet</title>
+<meta name="description" content="Drop in a BibTeX file and get an interactive research network for your website. Runs in your browser; nothing is uploaded.">
+<script type="module" src="make/maker.js"></script>
+<style>
+  :root { color-scheme: light dark; --ink: #1d1d1f; --ink2: #5f5f66; --line: #e3e1da; --bg: #fbfaf7; --card: #fff; --accent: #257de0; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #ececef; --ink2: #a3a3ab; --line: #2e2e33; --bg: #121214; --card: #1b1b1f; --accent: #338ced; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  main { max-width: 1200px; margin: 0 auto; padding: 40px 24px 80px; }
+  h1 { font: 600 34px/1.15 "Iowan Old Style", Charter, Georgia, serif; margin: 0 0 8px; letter-spacing: -.01em; }
+  .lede { color: var(--ink2); margin: 0 0 28px; max-width: 60ch; }
+  .privacy { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; color: var(--ink2); margin-bottom: 18px; }
+  #drop { display: block; border: 2px dashed var(--line); border-radius: 16px; padding: 40px 24px; text-align: center; background: var(--card); cursor: pointer; transition: border-color .15s, background .15s; }
+  #drop:hover, #drop.over, #drop:focus-within { border-color: var(--accent); }
+  #drop.over { background: color-mix(in srgb, var(--accent) 6%, var(--card)); }
+  #drop strong { display: block; font-size: 19px; margin-bottom: 4px; }
+  #drop span { color: var(--ink2); font-size: 14px; }
+  #files { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .alt { margin: 12px 0 0; font-size: 14px; color: var(--ink2); }
+  button.link { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+  #status { margin: 18px 0 0; font-size: 15px; min-height: 1.5em; }
+  #status.error { color: #c0392b; }
+  .after { display: none; }
+  body.ready .after { display: block; }
+  .opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin: 24px 0 18px; }
+  .opts label, .opts .lbl { display: block; font-size: 13px; font-weight: 600; color: var(--ink2); margin-bottom: 6px; }
+  input[type=text], select { width: 100%; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; }
+  #members { display: flex; flex-wrap: wrap; gap: 6px; max-height: 120px; overflow: auto; }
+  #members label { display: inline-flex; gap: 6px; align-items: center; font-weight: 400; color: var(--ink); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; margin: 0; font-size: 13px; background: var(--card); cursor: pointer; }
+  #members label span { color: var(--ink2); }
+  research-graph { border: 1px solid var(--line); border-radius: 14px; --rg-height: 640px; }
+  h2 { font: 600 22px/1.2 "Iowan Old Style", Charter, Georgia, serif; margin: 40px 0 10px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+  .box { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+  .box h3 { margin: 0 0 6px; font-size: 16px; }
+  .box p { margin: 0 0 12px; color: var(--ink2); font-size: 14px; }
+  .btn { display: inline-block; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 14px; cursor: pointer; margin: 0 6px 6px 0; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  pre { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px; overflow: auto; font-size: 13px; margin: 0 0 10px; white-space: pre-wrap; word-break: break-all; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  footer { margin-top: 48px; font-size: 14px; color: var(--ink2); }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Make your research network</h1>
+  <p class="lede">Drop in your BibTeX file and get an interactive network of your papers, coauthors and venues, ready to embed in your website. Add several files to make a lab or group network.</p>
+  <p class="privacy"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg> Your files stay in your browser. Nothing is uploaded.</p>
+
+  <label id="drop" for="files">
+    <input id="files" type="file" accept=".bib,.bibtex,.txt,text/plain" multiple>
+    <strong>Drop your .bib file here, or choose a file</strong>
+    <span>Export it from Google Scholar, Zotero, Mendeley, JabRef or Overleaf. Several files make a lab graph.</span>
+  </label>
+  <p class="alt">No file at hand? <button type="button" class="link" id="sample">Try it with sample data</button>.</p>
+  <p id="status" role="status" aria-live="polite"></p>
+
+  <section class="after" aria-label="Your network">
+    <div class="opts">
+      <div><label for="title">Title</label><input id="title" type="text" autocomplete="off"></div>
+      <div id="self-row" hidden><label for="self">Whose profile is this?</label><select id="self"></select></div>
+      <div><label for="palette">Colours</label><select id="palette"><option value="default">Default</option><option value="sunset">Sunset</option><option value="forest">Forest</option><option value="mono">Mono (shapes only)</option></select></div>
+      <div id="members-row" hidden><span class="lbl" id="members-label">Highlight group members</span><div id="members" role="group" aria-labelledby="members-label"></div></div>
+    </div>
+
+    <research-graph id="preview"></research-graph>
+
+    <h2>Put it on your website</h2>
+    <div class="grid">
+      <div class="box">
+        <h3>Easiest: one file</h3>
+        <p>A single HTML page with everything inside. Upload it anywhere, link to it, or show it in an iframe.</p>
+        <button type="button" class="btn primary" id="dl-html">Download page</button>
+        <pre>&lt;iframe src="/research-network.html" style="width:100%;height:720px;border:0" title="Research network"&gt;&lt;/iframe&gt;</pre>
+      </div>
+      <div class="box">
+        <h3>Embed in your page</h3>
+        <p>Put these two files in your site's static folder, then paste the snippet where the graph should go.</p>
+        <button type="button" class="btn" id="dl-json">graph.json</button><button type="button" class="btn" id="dl-js">research-graph.js</button>
+        <pre id="snippet"></pre>
+        <button type="button" class="btn" id="copy">Copy snippet</button>
+        <p style="margin-top:8px">Guides: <a href="https://github.com/al1yass2n/scholarnet/blob/main/docs/embedding.md">Hugo and Wowchemy, Jekyll and al-folio, WordPress</a>.</p>
+      </div>
+      <div class="box">
+        <h3>Images</h3>
+        <p>A card sized for X, LinkedIn and Mastodon, or a sharp SVG for a CV or poster.</p>
+        <button type="button" class="btn" id="dl-share">Share image (1200×630)</button><button type="button" class="btn" id="dl-svg">SVG</button>
+      </div>
+      <div class="box">
+        <h3>Check the names</h3>
+        <p>Names that might be the same person or venue are never merged on a guess. The report lists them, with how to fix each one.</p>
+        <button type="button" class="btn" id="dl-review">Review report</button>
+      </div>
+    </div>
+  </section>
+
+  <footer>Made with <a href="https://github.com/al1yass2n/scholarnet">scholarnet</a>, open source. Prefer the command line? <code>bib2graph refs.bib</code> does the same. <a href="./">Sample homepage</a> · <a href="lab.html">Lab example</a> · <a href="large.html">Stress test</a></footer>
+</main>
+</body>
+</html>

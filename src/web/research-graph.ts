@@ -21,7 +21,7 @@ import { zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zo
 import { axisTicks, layoutGraph, nodeRadius, placeLabels, type AxisTick } from "../core/layout.js";
 import type { Graph, GraphEdge, GraphNode } from "../core/schema.js";
 import { PALETTES, SELF_RING, TYPE_STYLES, shapePath, styleFor, type PaletteColors } from "../core/style.js";
-import { arc, renderSvg, summary } from "../core/svg.js";
+import { arc, renderShareCard, renderSvg, summary } from "../core/svg.js";
 
 interface ViewNode extends GraphNode {
   x: number;
@@ -496,7 +496,7 @@ export class ResearchGraph extends HTMLElement {
     ${compact
       ? `<div class="caption">${href ? `<a href="${esc(href)}" part="full-link">Explore the full network →</a>` : ""}<button type="button" class="toggle-list" aria-expanded="false">Browse as a list</button></div><div class="hint" aria-hidden="true">Click any node for details</div>`
       : `<div class="tools"><button type="button" data-zoom="in" aria-label="Zoom in">+</button><button type="button" data-zoom="out" aria-label="Zoom out">−</button><button type="button" data-zoom="reset" aria-label="Reset view">⤢</button><button type="button" class="theme-btn" aria-label="Switch to dark theme"></button><button type="button" class="dl-btn" aria-label="Download image" aria-haspopup="menu" aria-expanded="false">${DOWNLOAD}</button></div>
-      <div class="menu" role="menu" hidden><button type="button" role="menuitem" data-export="png">PNG image<small>For slides and documents</small></button><button type="button" role="menuitem" data-export="svg">SVG image<small>Sharp at any size, for print and CVs</small></button></div>`}
+      <div class="menu" role="menu" hidden><button type="button" role="menuitem" data-export="png">PNG image<small>For slides and documents</small></button><button type="button" role="menuitem" data-export="svg">SVG image<small>Sharp at any size, for print and CVs</small></button><button type="button" role="menuitem" data-export="share">Share image<small>1200×630, for X, LinkedIn and Mastodon</small></button></div>`}
     ${this.getAttribute("credit") === "none" ? "" : `<a class="credit" part="credit" href="${CREDIT_URL}" target="_blank" rel="noopener">Made with <b>scholarnet</b> · Build your own</a>`}
     <div class="tip" aria-hidden="true"></div>
     <section class="card" part="card" role="dialog" aria-modal="false" aria-labelledby="card-title" tabindex="-1" hidden></section>
@@ -578,13 +578,13 @@ export class ResearchGraph extends HTMLElement {
       .attr("data-id", (d) => d.id);
     nodeSel.filter((d) => d.id === self).append("circle").attr("class", "halo").attr("r", (d) => d.r * 3.2);
     nodeSel.append("circle").attr("class", "hit").attr("r", (d) => Math.max(d.r + 5, 11));
-    nodeSel.filter((d) => d.id === self).append("circle").attr("class", "ring").attr("r", (d) => d.r + 4.5);
+    nodeSel.filter((d) => d.id === self || d.attrs.member === true).append("circle").attr("class", "ring").attr("r", (d) => d.r + 4.5);
     nodeSel.append("path").attr("class", "shape").attr("d", (d) => shapePath(d.type, d.r))
       .attr("fill", (d) => `var(${styleFor(d.type).cssVar}, var(--rg-other))`);
 
     // Labels: people and venues by importance; papers appear on focus.
     const ranked = this.#nodes.filter((n) => n.type !== "paper")
-      .sort((a, b) => (b.id === self ? 1 : 0) - (a.id === self ? 1 : 0) || b.degree - a.degree);
+      .sort((a, b) => (b.id === self ? 2 : b.attrs.member ? 1 : 0) - (a.id === self ? 2 : a.attrs.member ? 1 : 0) || b.degree - a.degree);
     const nLabels = Number(this.getAttribute("labels") ?? (ranked.length <= 30 ? ranked.length : this.#compact ? 10 : 16));
     const always = new Set(ranked.slice(0, nLabels).map((n) => n.id));
     const key = new Set(ranked.slice(0, 5).map((n) => n.id));
@@ -1084,6 +1084,35 @@ export class ResearchGraph extends HTMLElement {
     this.dispatchEvent(new CustomEvent("theme-change", { detail: { theme: next } }));
   }
 
+  #svgOptions() {
+    const cs = getComputedStyle(this);
+    const v = (k: string) => cs.getPropertyValue(k).trim() || undefined;
+    return {
+      theme: (this.#isDark ? "dark" : "light") as "dark" | "light",
+      colors: {
+        author: v("--rg-author"), paper: v("--rg-paper"), conference: v("--rg-conference"), journal: v("--rg-journal"),
+        self: v("--rg-self"), ink: v("--rg-ink"), surface: v("--rg-surface"),
+      },
+    };
+  }
+
+  #visibleGraph(): Graph | undefined {
+    const g = this.#graph;
+    if (!g) return undefined;
+    return {
+      ...g,
+      meta: this.#layout === "timeline" ? g.meta : { ...g.meta, axis: undefined },
+      nodes: g.nodes.filter((n) => this.#vis.has(n.id)).map((n) => ({ ...n, x: this.#byId.get(n.id)!.x, y: this.#byId.get(n.id)!.y })),
+      edges: g.edges.filter((e) => this.#vis.has(e.source) && this.#vis.has(e.target)),
+    };
+  }
+
+  /** A 1200×630 PNG for social media (rendered at 2x), in the colours on screen. */
+  async toShareImage(): Promise<Blob | undefined> {
+    const g = this.#visibleGraph();
+    return g ? this.#rasterize(renderShareCard(g, this.#svgOptions()), 2) : undefined;
+  }
+
   /** The visible graph as a standalone SVG, in the colours on screen right now. */
   toSVG(): string {
     const g = this.#graph;
@@ -1110,7 +1139,10 @@ export class ResearchGraph extends HTMLElement {
 
   /** The visible graph as a PNG (2x resolution by default). */
   async toPNG(scale = 2): Promise<Blob> {
-    const svg = this.toSVG();
+    return this.#rasterize(this.toSVG(), scale);
+  }
+
+  async #rasterize(svg: string, scale: number): Promise<Blob> {
     const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
     try {
       const img = new Image();
@@ -1127,21 +1159,22 @@ export class ResearchGraph extends HTMLElement {
     }
   }
 
-  async #export(kind: "png" | "svg") {
+  async #export(kind: "png" | "svg" | "share") {
     const name = (this.#graph?.meta.title ?? "research-network").normalize("NFD").replace(/[̀-ͯ]/g, "")
       .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "research-network";
     const announce = this.#root.querySelector("#announce")!;
     try {
-      const blob = kind === "svg" ? new Blob([this.toSVG()], { type: "image/svg+xml" }) : await this.toPNG();
+      const blob = kind === "svg" ? new Blob([this.toSVG()], { type: "image/svg+xml" })
+        : kind === "share" ? (await this.toShareImage())! : await this.toPNG();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${name}.${kind}`;
+      a.download = kind === "share" ? `${name}-share.png` : `${name}.${kind}`;
       document.body.appendChild(a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 2000);
-      announce.textContent = `${kind.toUpperCase()} image downloaded.`;
+      announce.textContent = kind === "share" ? "Share image downloaded." : `${kind.toUpperCase()} image downloaded.`;
     } catch (e) {
       announce.textContent = `Could not create the image: ${(e as Error).message}`;
     }

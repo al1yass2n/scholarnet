@@ -205,3 +205,27 @@ test("timeline layout is opt-in; long records group older years into bands", asy
   assert.deepEqual(bands.map((b) => b.label), ["2001–05", "2006–10", "2011–15", "2016–20", "2021", "2022", "2023", "2024", "2025"]);
   assert.equal(bands.reduce((s, b) => s + b.papers, 0), 200);
 });
+
+test("lab graphs: several files, shared papers kept once, members marked", async () => {
+  const { buildFromBibtex } = await import("../src/core/pipeline.js");
+  const read = (f: string) => ({ name: f, text: readFileSync(new URL(`../examples/lab/${f}`, import.meta.url), "utf8") });
+  const r = buildFromBibtex([read("jane.bib"), read("chidi.bib"), read("yui.bib")], {
+    config: { members: ["Doe, Jane", "Okafor, Chidi", "Tanaka, Yui"] }, now: new Date(0),
+  });
+  const papers = r.full.nodes.filter((n) => n.type === "paper");
+  assert.equal(papers.length, 6); // 9 entries, 3 of them repeats
+  const agents = papers.filter((p) => /tool-using agents/i.test(p.label));
+  assert.equal(agents.length, 1);
+  assert.equal(agents[0].attrs.doi, "10.0000/example.2024.7"); // the copy with a DOI wins
+  assert.equal(r.full.nodes.filter((n) => n.attrs.member === true).length, 3);
+  assert.ok(r.review.includes("same title and year"));
+});
+
+test("share card is 1200x630 and credits scholarnet", async () => {
+  const { renderShareCard } = await import("../src/core/svg.js");
+  const { graph } = buildGraph(entries, { config: aliases, now: new Date(0) });
+  const svg = renderShareCard(layoutGraph(graph));
+  assert.ok(svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630"'));
+  assert.ok(svg.includes("scholarnet"));
+  assert.ok(/<svg x="450" y="40"/.test(svg));
+});

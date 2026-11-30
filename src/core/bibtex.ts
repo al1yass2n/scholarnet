@@ -15,6 +15,8 @@ export interface BibEntry {
   line: number;
   /** Entry type as written in the file, before normalization. */
   sourceType?: string;
+  /** File the entry came from, when several files are combined. */
+  source?: string;
   /** Fields as written (BibLaTeX names kept), for re-export. */
   rawFields?: Record<string, string>;
 }

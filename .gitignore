@@ -5,3 +5,5 @@ bib2graph-out/
 *.log
 .DS_Store
 demo/large/
+demo/lab/
+demo/make/

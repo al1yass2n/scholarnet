@@ -404,14 +404,22 @@ export function buildGraph(rawEntries: BibEntry[], opts: BuildOptions = {}): Bui
     }
   }
 
-  // ---------- Self ----------
+  // ---------- Self and group members ----------
+  const findPerson = (name: string) => {
+    const k = exactKey(parseName(name));
+    const hit = authorAlias.get(k);
+    return authors.get(hit ? exactKey(hit.canon) : k);
+  };
   let self: string | undefined;
   if (config.self) {
-    const k = exactKey(parseName(config.self));
-    const hit = authorAlias.get(k);
-    const acc = authors.get(hit ? exactKey(hit.canon) : k);
+    const acc = findPerson(config.self);
     if (acc) { self = acc.id; nodes.get(acc.id)!.attrs.self = true; }
     else review.push({ kind: "self-not-found", message: `"self: ${config.self}" does not match any author in the file.`, refs: [] });
+  }
+  for (const m of config.members ?? []) {
+    const acc = findPerson(m);
+    if (acc) nodes.get(acc.id)!.attrs.member = true;
+    else review.push({ kind: "self-not-found", message: `The member "${m}" does not match any author in the files.`, refs: [] });
   }
 
   const graph: Graph = {

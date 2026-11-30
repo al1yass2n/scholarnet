@@ -1,0 +1,9 @@
+{{/* scholarnet research graph. Files go in static/scholarnet/.
+     Usage: {{< research-graph >}}
+            {{< research-graph src="scholarnet/graph.home.json" view="compact" full="network/" >}} */}}
+{{- $src := .Get "src" | default "scholarnet/graph.json" -}}
+<script type="module" src="{{ "scholarnet/research-graph.js" | relURL }}"></script>
+<research-graph src="{{ $src | relURL }}"
+  {{- with .Get "view" }} view="{{ . }}"{{ end }}
+  {{- with .Get "full" }} full-view-href="{{ . | relURL }}"{{ end }}
+  {{- with .Get "palette" }} palette="{{ . }}"{{ end }}></research-graph>

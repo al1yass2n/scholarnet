@@ -1,0 +1,8 @@
+{% comment %}
+  scholarnet research graph. Files go in assets/scholarnet/.
+  Usage: {% include research-graph.html %}
+         {% include research-graph.html src="/assets/scholarnet/graph.home.json" view="compact" full="/network/" %}
+{% endcomment %}
+{% assign rg_src = include.src | default: "/assets/scholarnet/graph.json" %}
+<script type="module" src="{{ '/assets/scholarnet/research-graph.js' | relative_url }}"></script>
+<research-graph src="{{ rg_src | relative_url }}"{% if include.view %} view="{{ include.view }}"{% endif %}{% if include.full %} full-view-href="{{ include.full | relative_url }}"{% endif %}{% if include.palette %} palette="{{ include.palette }}"{% endif %}></research-graph>
