@@ -98,6 +98,8 @@ button { font: inherit; color: inherit; }
   background: var(--rg-surface); border-radius: var(--rg-radius); overflow: hidden; height: var(--rg-height); isolation: isolate; }
 :host([view="compact"]) .rg { grid-template-columns: minmax(0, 1fr); }
 :host([view="compact"]) .rg.list-open { grid-template-columns: minmax(0, 1fr) 280px; }
+.rg.list-closed { grid-template-columns: minmax(0, 1fr); }
+.rg.list-closed .side { display: none; }
 
 /* ---------- header ---------- */
 header { grid-column: 1; padding: 20px 24px 6px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; }
@@ -110,7 +112,6 @@ header h2 { margin: 0; font: 600 22px/1.2 var(--rg-font-display); letter-spacing
 .stage { position: relative; grid-column: 1; grid-row: 3; min-height: 0; overflow: hidden;
   background-image: radial-gradient(var(--rg-dot) 1px, transparent 1.2px); background-size: 22px 22px; }
 :host([view="compact"]) .stage { grid-row: 1 / span 3; }
-:host([header="none"]) .stage { grid-row: 2 / span 2; }
 svg.graph { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
 svg.graph:active { cursor: grabbing; }
 :host([view="compact"]) svg.graph { cursor: default; }
@@ -149,8 +150,15 @@ svg.narrow:not(.focus) .labels text.always:not(.key) { opacity: 0; }
 .focus .halo { opacity: 0.2; animation: none; }
 
 /* ---------- overlay controls ---------- */
-.legend { position: absolute; left: 16px; top: 12px; display: flex; flex-wrap: wrap; gap: 6px; z-index: 2; }
-:host([view="compact"]) .legend { display: none; }
+.bar { grid-column: 1; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 2px 16px 10px 24px; }
+:host([view="compact"]) .bar { display: none; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px; }
+.list-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px;
+  border: 1px solid var(--rg-line); background: var(--rg-card); font-size: 12.5px; cursor: pointer; transition: border-color 150ms; }
+.list-btn:hover { border-color: var(--rg-line-strong); }
+.axis .base { stroke: var(--rg-line-strong); stroke-opacity: .5; }
+.axis text.name { text-anchor: end; font-size: calc(10px * var(--s, 1)); letter-spacing: .06em; text-transform: uppercase; }
+:host([axis="none"]) .axis { display: none; }
 .chip { display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px 4px 9px; border-radius: 999px;
   border: 1px solid var(--rg-line); background: color-mix(in srgb, var(--rg-surface) 85%, transparent); backdrop-filter: blur(6px);
   font-size: 12.5px; cursor: pointer; transition: background 150ms, border-color 150ms, opacity 150ms; }
@@ -221,8 +229,7 @@ svg.narrow:not(.focus) .labels text.always:not(.key) { opacity: 0; }
 .spark text { font-size: 10px; fill: var(--rg-ink-2); font-variant-numeric: tabular-nums; }
 
 /* ---------- timeline ---------- */
-.timeline { grid-column: 1; display: flex; align-items: center; gap: 12px; padding: 2px 24px 8px; font-size: 13px; color: var(--rg-ink-2); }
-:host([view="compact"]) .timeline, .timeline[hidden] { display: none; }
+.timeline { display: flex; align-items: center; gap: 12px; flex: 1 1 320px; max-width: 560px; font-size: 13px; color: var(--rg-ink-2); }
 .timeline .play { width: 30px; height: 30px; flex: none; border-radius: 999px; border: 1px solid var(--rg-line); background: var(--rg-card);
   cursor: pointer; display: grid; place-items: center; transition: border-color 150ms; }
 .timeline .play:hover { border-color: var(--rg-line-strong); }
@@ -295,10 +302,12 @@ const MOON = `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"
 const DOWNLOAD = `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const PLAY = `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></svg>`;
 const PAUSE = `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 2h2v8H3zM7 2h2v8H7z" fill="currentColor"/></svg>`;
+const PANEL = `<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 3v10" stroke="currentColor" stroke-width="1.5"/></svg>`;
+const LIST_KEY = "research-graph:list";
 const EXT = `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5h5v5M9.5 2.5 3 9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 export class ResearchGraph extends HTMLElement {
-  static observedAttributes = ["src", "view", "labels", "full-view-href", "header", "theme"];
+  static observedAttributes = ["src", "view", "labels", "full-view-href", "header", "theme", "axis", "list"];
 
   #graph?: Graph;
   #nodes: ViewNode[] = [];
@@ -415,14 +424,17 @@ export class ResearchGraph extends HTMLElement {
     this.#root.innerHTML = `<style>${CSS}</style>
 <div class="rg" part="root">
   <header part="header"><h2>${esc(title)}</h2><div class="stats">${this.#statsHtml()}</div></header>
-  ${this.#timelineHtml()}
+  ${compact ? "" : `<div class="bar">
+    ${this.#timelineHtml()}
+    <div class="legend" role="group" aria-label="Show or hide node types">${types.map((t) =>
+      `<button type="button" class="chip" data-type="${esc(t)}" aria-pressed="${!this.#hidden.has(t)}">${swatch(t)}${esc(styleFor(t).plural)} <span class="n">${count(t)}</span></button>`).join("")}</div>
+    <button type="button" class="list-btn" aria-controls="side" aria-expanded="true">${PANEL}<span>Hide list</span></button>
+  </div>`}
   <div class="stage" part="stage">
     <svg class="graph" role="img" aria-label="${esc(title)}. ${esc(summary(g))} Use the list to explore it with a keyboard.">
       <defs><radialGradient id="rg-halo"><stop offset="0" stop-color="var(${SELF_RING.cssVar})" stop-opacity=".38"/><stop offset="1" stop-color="var(${SELF_RING.cssVar})" stop-opacity="0"/></radialGradient></defs>
       <g class="viewport"><g class="axis"></g><g class="edges"></g><g class="nodes"></g><g class="labels"></g></g>
     </svg>
-    <div class="legend" role="group" aria-label="Show or hide node types">${types.map((t) =>
-      `<button type="button" class="chip" data-type="${esc(t)}" aria-pressed="${!this.#hidden.has(t)}">${swatch(t)}${esc(styleFor(t).plural)} <span class="n">${count(t)}</span></button>`).join("")}</div>
     ${compact
       ? `<div class="caption">${href ? `<a href="${esc(href)}" part="full-link">Explore the full network →</a>` : ""}<button type="button" class="toggle-list" aria-expanded="false">Browse as a list</button></div><div class="hint" aria-hidden="true">Click any node for details</div>`
       : `<div class="tools"><button type="button" data-zoom="in" aria-label="Zoom in">+</button><button type="button" data-zoom="out" aria-label="Zoom out">−</button><button type="button" data-zoom="reset" aria-label="Reset view">⤢</button><button type="button" class="theme-btn" aria-label="Switch to dark theme"></button><button type="button" class="dl-btn" aria-label="Download image" aria-haspopup="menu" aria-expanded="false">${DOWNLOAD}</button></div>
@@ -430,7 +442,7 @@ export class ResearchGraph extends HTMLElement {
     <div class="tip" aria-hidden="true"></div>
     <section class="card" part="card" role="dialog" aria-modal="false" aria-labelledby="card-title" tabindex="-1" hidden></section>
   </div>
-  <aside class="side" part="panel" aria-label="${esc(title)}: list">
+  <aside class="side" id="side" part="panel" aria-label="${esc(title)}: list">
     <div class="search">
       <label for="q">Browse</label>
       <div class="field">${SEARCH_ICON}<input id="q" type="search" placeholder="Search people, papers, venues" autocomplete="off" spellcheck="false"
@@ -474,13 +486,20 @@ export class ResearchGraph extends HTMLElement {
     // Frame the precomputed layout, leaving room for labels, legend and the year axis.
     const xs = this.#nodes.map((n) => n.x), ys = this.#nodes.map((n) => n.y);
     const minX = Math.min(...xs) - 90, maxX = Math.max(...xs) + 90;
-    const minY = Math.min(...ys) - (this.#compact ? 34 : 64), maxY = Math.max(...ys) + 58;
+    const minY = Math.min(...ys) - 34, maxY = Math.max(...ys) + 58;
     svg.attr("viewBox", `${minX} ${minY} ${maxX - minX} ${maxY - minY}`);
 
-    // Year axis: an honest reading aid, since papers are placed by year.
+    // Year axis: papers are placed left to right by publication year, so the
+    // axis says how to read the horizontal position. Hide it with axis="none".
     const ticks = yearTicks(this.#nodes);
-    const axis = vp.select(".axis").selectAll("g").data(ticks).join("g");
-    axis.append("line").attr("x1", (t) => t.x).attr("x2", (t) => t.x).attr("y1", maxY - 34).attr("y2", maxY - 27);
+    const axisG = vp.select(".axis");
+    if (ticks.length > 1) {
+      const x0 = ticks[0].x - 24, x1 = ticks[ticks.length - 1].x + 24;
+      axisG.append("line").attr("class", "base").attr("x1", x0).attr("x2", x1).attr("y1", maxY - 30).attr("y2", maxY - 30);
+      axisG.append("text").attr("class", "name").attr("x", x1).attr("y", maxY - 36).text("Year published →");
+    }
+    const axis = axisG.selectAll("g").data(ticks).join("g");
+    axis.append("line").attr("x1", (t) => t.x).attr("x2", (t) => t.x).attr("y1", maxY - 33).attr("y2", maxY - 27);
     axis.append("text").attr("x", (t) => t.x).attr("y", maxY - 10).text((t) => t.year);
 
     const edges = this.#graph!.edges.filter((e) => this.#byId.has(e.source) && this.#byId.has(e.target));
@@ -636,6 +655,10 @@ export class ResearchGraph extends HTMLElement {
       if (menu && !menu.hidden && !(ev.target as Element).closest(".menu,.dl-btn")) this.#setMenu(false);
     });
 
+    r.querySelector<HTMLButtonElement>(".list-btn")?.addEventListener("click", () =>
+      this.#setSideOpen(r.querySelector(".rg")!.classList.contains("list-closed"), true));
+    if (!this.#compact) this.#setSideOpen(this.#sidePref());
+
     const toggle = r.querySelector<HTMLButtonElement>(".toggle-list");
     toggle?.addEventListener("click", () => this.#setListOpen(!r.querySelector(".rg")!.classList.contains("list-open"), true));
 
@@ -677,6 +700,31 @@ export class ResearchGraph extends HTMLElement {
         if (typeof n?.attrs.bibtex === "string") this.#copy(t, n.attrs.bibtex, "Copy BibTeX", "BibTeX copied.");
       }
     });
+  }
+
+  /** Saved show/hide choice for the side list, else the list="closed" attribute. */
+  #sidePref(): boolean {
+    try {
+      const saved = localStorage.getItem(LIST_KEY);
+      if (saved) return saved === "open";
+    } catch { /* storage blocked */ }
+    return this.getAttribute("list") !== "closed";
+  }
+
+  /** Full view: show or hide the side list. The choice is remembered. */
+  #setSideOpen(open: boolean, user = false) {
+    const r = this.#root;
+    const rg = r.querySelector(".rg");
+    const btn = r.querySelector<HTMLButtonElement>(".list-btn");
+    if (!rg || !btn) return;
+    const hadFocus = !open && r.querySelector(".side")?.contains(r.activeElement);
+    rg.classList.toggle("list-closed", !open);
+    btn.setAttribute("aria-expanded", String(open));
+    btn.querySelector("span")!.textContent = open ? "Hide list" : "Show list";
+    if (!user) return;
+    try { localStorage.setItem(LIST_KEY, open ? "open" : "closed"); } catch { /* storage blocked */ }
+    if (hadFocus) btn.focus();
+    this.dispatchEvent(new CustomEvent("list-toggle", { detail: { open } }));
   }
 
   #setListOpen(open: boolean, focus = false) {
@@ -906,6 +954,7 @@ export class ResearchGraph extends HTMLElement {
       theme: this.#isDark ? "dark" : "light",
       background: !this.hasAttribute("transparent"),
       title: true,
+      axis: this.getAttribute("axis") !== "none",
       colors: {
         author: v("--rg-author"), paper: v("--rg-paper"), conference: v("--rg-conference"), journal: v("--rg-journal"),
         self: v("--rg-self"), ink: v("--rg-ink"), surface: v("--rg-surface"),

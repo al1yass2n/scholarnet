@@ -64,7 +64,9 @@ Try it on the sample data with `npm run demo`, then open `demo/index.html` throu
 | `full-view-href` | Compact view only: link to the full graph |
 | `palette` | `default`, `sunset`, `forest` or `mono` (shapes still tell types apart in print) |
 | `transparent` | No background, so the graph sits directly on your page |
-| `header` | `none` hides the built-in title, summary and year slider |
+| `header` | `none` hides the built-in title and summary |
+| `list` | `closed` starts with the side list hidden. Visitors can show or hide it with the **Hide list** button, and their choice is remembered. |
+| `axis` | `none` hides the year axis. Papers are placed left to right by publication year, and the axis along the bottom shows which year each column is. |
 
 **Styling.** Override CSS custom properties on the element to match your site:
 
@@ -91,7 +93,7 @@ Parts are exposed for deeper styling: `::part(root)`, `::part(header)`, `::part(
 
 **Methods.** `element.toSVG()` returns the visible graph as an SVG string, and `await element.toPNG(scale)` returns a PNG `Blob`.
 
-**Events.** `node-select` fires with `event.detail.node` (or `null`), and `graph-load` fires when data is ready. Call `element.select("author:doe-jane")` to select a node from your own code.
+**Events.** `list-toggle` (detail `{ open }`), `node-select` fires with `event.detail.node` (or `null`), and `graph-load` fires when data is ready. Call `element.select("author:doe-jane")` to select a node from your own code.
 
 ### Hugo, Jekyll and others
 

@@ -75,8 +75,14 @@ export function renderSvg(graph: Graph, opts: SvgOptions = {}): string {
     return `<text x="${n.x}" y="${n.y! - r - 6}"${w}>${esc(n.label)}</text>`;
   }).join("");
 
-  const axisSvg = opts.axis === false ? "" : yearTicks(nodes).map((t) =>
+  const ticks = opts.axis === false ? [] : yearTicks(nodes);
+  let axisSvg = ticks.map((t) =>
     `<text x="${t.x.toFixed(1)}" y="${(maxY - 14).toFixed(1)}">${t.year}</text>`).join("");
+  if (ticks.length > 1) {
+    const x0 = ticks[0].x - 24, x1 = ticks[ticks.length - 1].x + 24, y = (maxY - 31).toFixed(1);
+    axisSvg = `<line x1="${x0.toFixed(1)}" x2="${x1.toFixed(1)}" y1="${y}" y2="${y}" stroke="${ink}" stroke-opacity="0.35"/>` +
+      `<text x="${x1.toFixed(1)}" y="${(maxY - 37).toFixed(1)}" text-anchor="end" font-size="9" letter-spacing="1">YEAR PUBLISHED →</text>` + axisSvg;
+  }
 
   const title = graph.meta.title ?? "Research network";
   const font = `system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
