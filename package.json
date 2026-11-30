@@ -5,9 +5,10 @@
   "type": "module",
   "license": "MIT",
   "author": "Ali (al1yass2n)",
+  "homepage": "https://al1yass2n.github.io/scholarnet/",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/al1yass2n/bib2graph.git"
+    "url": "git+https://github.com/al1yass2n/scholarnet.git"
   },
   "keywords": [
     "bibtex",

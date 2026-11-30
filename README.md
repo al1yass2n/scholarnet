@@ -2,6 +2,8 @@
 
 Turn a BibTeX file into an interactive research network you can embed in any website.
 
+**[Live demo](https://al1yass2n.github.io/scholarnet/)** · [Stress test with 250 synthetic papers](https://al1yass2n.github.io/scholarnet/large.html)
+
 ![A research network: authors, papers, conferences and journals, with one paper selected](docs/screenshot.png)
 
 bib2graph reads your `.bib` file and builds a graph with four kinds of nodes: **authors**, **papers**, **conferences** and **journals**. Authors link to the papers they wrote, and papers link to the conference or journal where they appeared. You get:
@@ -25,7 +27,7 @@ Every node and link comes from your data. Nothing is added for visual effect.
 ## Quick start
 
 ```sh
-git clone https://github.com/al1yass2n/bib2graph && cd bib2graph
+git clone https://github.com/al1yass2n/scholarnet && cd scholarnet
 npm install && npm run build
 node dist/cli.js path/to/my.bib --self "Doe, Jane" -o site/research
 ```

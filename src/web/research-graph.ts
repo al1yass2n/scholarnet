@@ -197,10 +197,11 @@ svg.narrow:not(.focus) .labels text.always:not(.key) { opacity: 0; }
 .caption a:hover, .caption button:hover { text-decoration-color: currentColor; }
 .hint { position: absolute; right: 16px; bottom: 16px; font-size: 12px; color: var(--rg-ink-2); z-index: 1; pointer-events: none; }
 :host(:not([view="compact"])) .hint { display: none; }
-.credit { position: absolute; left: 16px; bottom: 12px; z-index: 2; font-size: 11px; color: var(--rg-ink-2); text-decoration: none;
-  opacity: .7; transition: opacity 150ms, color 150ms; }
+.credit { position: absolute; left: 16px; bottom: 12px; z-index: 2; font-size: 12px; color: var(--rg-ink-2); text-decoration: none;
+  padding: 3px 9px; border-radius: 999px; border: 1px solid var(--rg-line); background: color-mix(in srgb, var(--rg-surface) 85%, transparent);
+  backdrop-filter: blur(6px); transition: color 150ms, border-color 150ms; }
 .credit b { font-weight: 600; }
-.credit:hover, .credit:focus-visible { opacity: 1; color: var(--rg-ink); text-decoration: underline; text-underline-offset: 2px; }
+.credit:hover, .credit:focus-visible { color: var(--rg-ink); border-color: var(--rg-line-strong); }
 :host([view="compact"]) .credit { left: auto; right: 16px; bottom: auto; top: 10px; }
 .tip { position: absolute; pointer-events: none; background: var(--rg-ink); color: var(--rg-surface); padding: 5px 9px;
   border-radius: 8px; font-size: 12px; max-width: 280px; transform: translate(-50%, calc(-100% - 14px)); opacity: 0;
@@ -548,7 +549,7 @@ export class ResearchGraph extends HTMLElement {
     let minX = Math.min(...xs, ...ticksX.map((t) => t.x0)) - 90, maxX = Math.max(...xs, ...ticksX.map((t) => t.x1)) + 90;
     // Long records fill the width, so keep the zoom buttons off the axis.
     if (ticksX.length && !this.#compact) maxX += (maxX - minX) * 0.05;
-    const minY = Math.min(...ys) - 34, maxY = Math.max(...ys) + 58;
+    const minY = Math.min(...ys) - 46, maxY = Math.max(...ys) + 58;
     svg.attr("viewBox", `${minX} ${minY} ${maxX - minX} ${maxY - minY}`);
 
     // Year axis: papers are placed left to right by publication year, so the
