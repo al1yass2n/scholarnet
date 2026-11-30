@@ -1,5 +1,5 @@
 /** Render a laid-out graph as a static, self-contained SVG (homepages, slides, CVs, print). */
-import { nodeRadius, placeLabels, yearTicks } from "./layout.js";
+import { nodeRadius, placeLabels, axisTicks } from "./layout.js";
 import type { Graph } from "./schema.js";
 import { PALETTES, shapePath, type PaletteColors } from "./style.js";
 
@@ -15,7 +15,7 @@ export interface SvgOptions {
   title?: boolean;
   /** Label the self node and the N most connected other nodes. */
   labels?: number;
-  /** Year axis under the graph (default true). */
+  /** Year axis under the graph, for the timeline layout (default false). */
   axis?: boolean;
 }
 
@@ -39,7 +39,7 @@ export function renderSvg(graph: Graph, opts: SvgOptions = {}): string {
   const xs = nodes.map((n) => n.x!), ys = nodes.map((n) => n.y!);
   const top = opts.title ? 96 : 34;
   const minX = Math.min(...xs) - 100, maxX = Math.max(...xs) + 100;
-  const minY = Math.min(...ys) - top, maxY = Math.max(...ys) + (opts.axis === false ? 30 : 52);
+  const minY = Math.min(...ys) - top, maxY = Math.max(...ys) + (opts.axis ? 52 : 30);
   const W = Math.round(maxX - minX), H = Math.round(maxY - minY);
 
   const edgeSvg = graph.edges.map((e) => {
@@ -58,7 +58,8 @@ export function renderSvg(graph: Graph, opts: SvgOptions = {}): string {
       (degree.get(b.id) ?? 0) - (degree.get(a.id) ?? 0))
     .slice(0, nLabels);
   const labelled = placeLabels(ranked.map((n) => ({
-    id: n.id, x: n.x!, y: n.y! - nodeRadius(n.type, degree.get(n.id) ?? 0) - 6, text: n.label,
+    id: n.id, x: n.x!, y: n.y! - nodeRadius(n.type, degree.get(n.id) ?? 0) - 6,
+    below: n.y! + nodeRadius(n.type, degree.get(n.id) ?? 0) + 18, text: n.label,
   })), 12);
 
   const order = (t: string) => (t === "paper" ? 0 : 1);
@@ -72,12 +73,12 @@ export function renderSvg(graph: Graph, opts: SvgOptions = {}): string {
   const labelSvg = nodes.filter((n) => labelled.has(n.id)).map((n) => {
     const r = nodeRadius(n.type, degree.get(n.id) ?? 0);
     const w = n.id === graph.meta.self ? ' font-weight="700"' : "";
-    return `<text x="${n.x}" y="${n.y! - r - 6}"${w}>${esc(n.label)}</text>`;
+    return `<text x="${n.x}" y="${labelled.get(n.id) ?? n.y! - r - 6}"${w}>${esc(n.label)}</text>`;
   }).join("");
 
-  const ticks = opts.axis === false ? [] : yearTicks(nodes);
+  const ticks = opts.axis ? axisTicks(graph) : [];
   let axisSvg = ticks.map((t) =>
-    `<text x="${t.x.toFixed(1)}" y="${(maxY - 14).toFixed(1)}">${t.year}</text>`).join("");
+    `<text x="${t.x.toFixed(1)}" y="${(maxY - 14).toFixed(1)}">${t.label}</text>`).join("");
   if (ticks.length > 1) {
     const x0 = ticks[0].x - 24, x1 = ticks[ticks.length - 1].x + 24, y = (maxY - 31).toFixed(1);
     axisSvg = `<line x1="${x0.toFixed(1)}" x2="${x1.toFixed(1)}" y1="${y}" y2="${y}" stroke="${ink}" stroke-opacity="0.35"/>` +

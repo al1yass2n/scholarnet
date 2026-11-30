@@ -192,3 +192,16 @@ test("check lists format problems with fixes, and --fix only adds what the user 
   const after = checkBibtex(parseBibtex(out)).issues.map((i) => `${i.key}:${i.rule}`);
   assert.ok(!after.includes("a1:no-year") && !after.includes("b2:no-venue"));
 });
+
+test("timeline layout is opt-in; long records group older years into bands", async () => {
+  const { timeBands } = await import("../src/core/layout.js");
+  const { graph } = buildGraph(entries, { config: aliases, now: new Date(0) });
+  const laid = layoutGraph(graph);
+  assert.ok(laid.nodes.every((n) => typeof n.x === "number" && typeof n.tx === "number"));
+  assert.equal(laid.meta.axis, undefined); // short record: one column per year
+  assert.equal(timeBands([2020, 2021]), null);
+  const years = Array.from({ length: 200 }, (_, i) => 2001 + (i % 25));
+  const bands = timeBands(years)!;
+  assert.deepEqual(bands.map((b) => b.label), ["2001–05", "2006–10", "2011–15", "2016–20", "2021", "2022", "2023", "2024", "2025"]);
+  assert.equal(bands.reduce((s, b) => s + b.papers, 0), 200);
+});

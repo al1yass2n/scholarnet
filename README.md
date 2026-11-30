@@ -12,7 +12,7 @@ bib2graph reads your `.bib` file and builds a graph with four kinds of nodes: **
   - **Venue**: full name, papers published there, website link.
 
   Every item in a card is clickable, so visitors can keep walking through your record.
-- **A year slider** with a play button that shows your network growing, year by year.
+- **A year slider** with a play button that filters the network year by year, so visitors can watch it grow.
 - **Themes**: light and dark (with a toggle for visitors), four colour presets, or your site's own colours.
 - **One-click export** of what's on screen as PNG (slides, documents) or SVG (print, CVs).
 - **A curated homepage graphic**, as a compact embed or a static `home.svg`.
@@ -65,8 +65,8 @@ Try it on the sample data with `npm run demo`, then open `demo/index.html` throu
 | `palette` | `default`, `sunset`, `forest` or `mono` (shapes still tell types apart in print) |
 | `transparent` | No background, so the graph sits directly on your page |
 | `header` | `none` hides the built-in title and summary |
-| `list` | `closed` starts with the side list hidden. Visitors can show or hide it with the **Hide list** button, and their choice is remembered. |
-| `axis` | `none` hides the year axis. Papers are placed left to right by publication year, and the axis along the bottom shows which year each column is. |
+| `list` | `closed` starts with the side list hidden. Visitors show or hide it with the tab on the list's edge, and their choice is remembered. |
+| `layout` | `timeline` (opt-in) places papers left to right by year, with a year axis. Long records group older years into bands such as 2001–05; click a year or drag along the axis to show only that period. The default is a plain network layout. |
 
 **Styling.** Override CSS custom properties on the element to match your site:
 
@@ -87,13 +87,13 @@ research-graph {
 
 Parts are exposed for deeper styling: `::part(root)`, `::part(header)`, `::part(stage)`, `::part(card)`, `::part(panel)`. Use `header="none"` to hide the built-in title and summary.
 
-**Behaviour.** Papers are placed left to right by year, with a faint year axis underneath. Hover highlights a node's neighbours; click opens its card. Esc closes the card and returns focus. Animations are skipped for visitors who prefer reduced motion. Your own node (`self`) gets a soft halo.
+**Behaviour.** The default layout is a network: people, papers and venues settle by what they connect to, so close collaborators and favourite venues sit near you. Hover highlights a node's neighbours; click opens its card. Esc closes the card and returns focus. Animations are skipped for visitors who prefer reduced motion. Your own node (`self`) gets a soft halo.
 
 **Matching your site.** Pick a `palette`, add `transparent`, then override any colour with the CSS variables above. Exports use exactly the colours on screen. Visitors can switch light/dark with the moon/sun button; the element fires `theme-change`, so your site can follow along.
 
-**Methods.** `element.toSVG()` returns the visible graph as an SVG string, and `await element.toPNG(scale)` returns a PNG `Blob`.
+**Methods.** `element.setLayout("network" | "timeline")`, `element.toSVG()` returns the visible graph as an SVG string, and `await element.toPNG(scale)` returns a PNG `Blob`.
 
-**Events.** `list-toggle` (detail `{ open }`), `node-select` fires with `event.detail.node` (or `null`), and `graph-load` fires when data is ready. Call `element.select("author:doe-jane")` to select a node from your own code.
+**Events.** `list-toggle` (detail `{ open }`), `layout-change`, `node-select` fires with `event.detail.node` (or `null`), and `graph-load` fires when data is ready. Call `element.select("author:doe-jane")` to select a node from your own code.
 
 ### Hugo, Jekyll and others
 
@@ -107,7 +107,7 @@ bib2graph reads almost any .bib file, but the graph is only as complete as the d
 |---|---|---|
 | `author` | Full names, separated by `and`. Full given names let the same person be recognised across papers. | `author = {Yassin, Ali and Seba, Hamida}` |
 | `title` | Shown on the node and in the card. | `title = {Backbone Extraction in Weighted Networks}` |
-| `year` | Places the paper on the timeline and the year slider. | `year = {2024}` |
+| `year` | Used by the year slider and shown in the card. | `year = {2024}` |
 | `journal` or `booktitle` | The venue: `journal` for `@article`, `booktitle` for `@inproceedings`. Add the acronym in parentheses once and it's learned for every entry. | `booktitle = {International Conference on Complex Networks (COMPLEX NETWORKS)}` |
 | `doi` or `url` | The "Read paper" link. Write only the DOI itself. | `doi = {10.1038/s41598-023-12345-6}` |
 | `featured` (optional) | Puts the paper on the homepage graph. | `featured = {true}` |
@@ -271,7 +271,9 @@ bib2graph <file.bib> [options]
 
 Node types reserved for future versions: `topic`, `project`, `student`, `institution`, `course`, `service`. The web component already draws unknown types with a neutral style, lists them and lets you filter them, so a graph with extra types still works.
 
-Positions (`x`, `y`) are precomputed with a seeded layout, so the picture is the same on every visit and loads instantly. Papers drift left to right by year, so the graph also reads as a timeline.
+Positions (`x`, `y`) are precomputed with a seeded layout, so the picture is the same on every visit and loads instantly. `tx`, `ty` hold the optional timeline layout, and `meta.axis` its year columns when older years are grouped into bands.
+
+`examples/synthetic-large.bib` is synthetic test data (a 25-year career with about 250 invented papers) for checking how larger records look. Regenerate it with `node scripts/make-synthetic.mjs`.
 
 ## Library use
 

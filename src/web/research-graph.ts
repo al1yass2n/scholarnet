@@ -18,7 +18,7 @@
  */
 import { select, type Selection } from "d3-selection";
 import { zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
-import { layoutGraph, nodeRadius, placeLabels, yearTicks } from "../core/layout.js";
+import { axisTicks, layoutGraph, nodeRadius, placeLabels, type AxisTick } from "../core/layout.js";
 import type { Graph, GraphEdge, GraphNode } from "../core/schema.js";
 import { PALETTES, SELF_RING, TYPE_STYLES, shapePath, styleFor, type PaletteColors } from "../core/style.js";
 import { arc, renderSvg, summary } from "../core/svg.js";
@@ -26,6 +26,10 @@ import { arc, renderSvg, summary } from "../core/svg.js";
 interface ViewNode extends GraphNode {
   x: number;
   y: number;
+  /** Timeline position, kept so the layout can be switched back. */
+  /** Force-layout position, kept so the layout can be switched back. */
+  nx: number;
+  ny: number;
   degree: number;
   r: number;
 }
@@ -153,9 +157,25 @@ svg.narrow:not(.focus) .labels text.always:not(.key) { opacity: 0; }
 .bar { grid-column: 1; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 2px 16px 10px 24px; }
 :host([view="compact"]) .bar { display: none; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px; }
-.list-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px;
-  border: 1px solid var(--rg-line); background: var(--rg-card); font-size: 12.5px; cursor: pointer; transition: border-color 150ms; }
-.list-btn:hover { border-color: var(--rg-line-strong); }
+.side-tab { position: absolute; top: 50%; right: 300px; z-index: 3; width: 22px; height: 52px; margin-top: -26px; padding: 0;
+  display: grid; place-items: center; cursor: pointer; color: var(--rg-ink-2);
+  background: color-mix(in srgb, var(--rg-surface-2) 55%, var(--rg-surface)); border: 1px solid var(--rg-line); border-right: 0;
+  border-radius: 10px 0 0 10px; transition: color 150ms, right 200ms ease; }
+.side-tab:hover { color: var(--rg-ink); }
+.side-tab:focus-visible { outline-offset: -3px; }
+.rg.list-closed .side-tab { width: 26px; box-shadow: -2px 0 8px rgb(0 0 0 / .06); }
+.side-tab svg { transition: transform 200ms ease; }
+.rg.list-closed .side-tab { right: 0; }
+.rg.list-closed .side-tab svg { transform: rotate(180deg); }
+.period { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px; font-size: 12.5px; cursor: pointer;
+  border: 1px solid var(--rg-focus); background: color-mix(in srgb, var(--rg-focus) 12%, var(--rg-card)); color: var(--rg-ink); }
+.period[hidden] { display: none; }
+.axis .guide { stroke: var(--rg-line); stroke-dasharray: 2 4; vector-effect: non-scaling-stroke; }
+.axis .strip { fill: transparent; cursor: col-resize; }
+.axis .brush { fill: color-mix(in srgb, var(--rg-focus) 14%, transparent); stroke: var(--rg-focus); stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
+.axis text.tick { cursor: zoom-in; }
+.axis text.tick:hover, .axis text.tick:focus-visible { fill: var(--rg-ink); }
+.axis text.tick:focus-visible { outline: none; text-decoration: underline; }
 .axis .base { stroke: var(--rg-line-strong); stroke-opacity: .5; }
 .axis text.name { text-anchor: end; font-size: calc(10px * var(--s, 1)); letter-spacing: .06em; text-transform: uppercase; }
 :host([axis="none"]) .axis { display: none; }
@@ -229,7 +249,7 @@ svg.narrow:not(.focus) .labels text.always:not(.key) { opacity: 0; }
 .spark text { font-size: 10px; fill: var(--rg-ink-2); font-variant-numeric: tabular-nums; }
 
 /* ---------- timeline ---------- */
-.timeline { display: flex; align-items: center; gap: 12px; flex: 1 1 320px; max-width: 560px; font-size: 13px; color: var(--rg-ink-2); }
+.timeline { display: flex; align-items: center; gap: 12px; flex: 1 1 240px; max-width: 520px; font-size: 13px; color: var(--rg-ink-2); }
 .timeline .play { width: 30px; height: 30px; flex: none; border-radius: 999px; border: 1px solid var(--rg-line); background: var(--rg-card);
   cursor: pointer; display: grid; place-items: center; transition: border-color 150ms; }
 .timeline .play:hover { border-color: var(--rg-line-strong); }
@@ -279,6 +299,8 @@ li[role="option"][aria-selected="true"] { background: color-mix(in srgb, var(--r
   :host([view="compact"]) .stage { grid-row: 1 / span 3; }
   .side { grid-column: 1; grid-row: 4; border-left: 0; border-top: 1px solid var(--rg-line); max-height: 420px; }
   .tools { flex-direction: row; }
+  .side-tab { display: none; }
+  .rg.list-closed .side { display: flex; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 `;
@@ -302,12 +324,12 @@ const MOON = `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"
 const DOWNLOAD = `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const PLAY = `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></svg>`;
 const PAUSE = `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 2h2v8H3zM7 2h2v8H7z" fill="currentColor"/></svg>`;
-const PANEL = `<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 3v10" stroke="currentColor" stroke-width="1.5"/></svg>`;
+const CHEVRON = `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const LIST_KEY = "research-graph:list";
 const EXT = `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5h5v5M9.5 2.5 3 9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 export class ResearchGraph extends HTMLElement {
-  static observedAttributes = ["src", "view", "labels", "full-view-href", "header", "theme", "axis", "list"];
+  static observedAttributes = ["src", "view", "labels", "full-view-href", "header", "theme", "axis", "list", "layout"];
 
   #graph?: Graph;
   #nodes: ViewNode[] = [];
@@ -327,6 +349,9 @@ export class ResearchGraph extends HTMLElement {
   #returnFocus?: HTMLElement | null;
   /** Show papers up to this year (undefined: all). */
   #until?: number;
+  #layout: "network" | "timeline" = "network";
+  /** Period picked on the axis: only its papers (and their people and venues) show. */
+  #period?: [number, number];
   #playTimer?: number;
   /** Ids currently shown, after type filters and the year slider. */
   #vis = new Set<string>();
@@ -349,6 +374,7 @@ export class ResearchGraph extends HTMLElement {
   attributeChangedCallback(name: string, oldV: string | null, newV: string | null) {
     if (oldV === newV || !this.isConnected) return;
     if (name === "theme") { this.#syncThemeButton(); return; }
+    if (name === "layout" && this.#graph) { this.setLayout(newV === "timeline" ? "timeline" : "network"); return; }
     if (name === "src") this.#load();
     else if (this.#graph) this.#render();
   }
@@ -386,8 +412,10 @@ export class ResearchGraph extends HTMLElement {
     this.#graph = laid;
     this.#nodes = laid.nodes.map((n) => {
       const d = degree.get(n.id) ?? 0;
-      return { ...n, x: n.x!, y: n.y!, degree: d, r: nodeRadius(n.type, d) };
+      return { ...n, x: n.x!, y: n.y!, nx: n.x!, ny: n.y!, degree: d, r: nodeRadius(n.type, d) };
     });
+    this.#layout = this.getAttribute("layout") === "timeline" && this.#canTimeline ? "timeline" : "network";
+    this.#placeNodes();
     this.#byId = new Map(this.#nodes.map((n) => [n.id, n]));
     this.#adj = new Map(this.#nodes.map((n) => [n.id, []]));
     for (const e of laid.edges) {
@@ -402,6 +430,29 @@ export class ResearchGraph extends HTMLElement {
     this.#computeVisible();
     this.#render();
     this.dispatchEvent(new CustomEvent("graph-load", { detail: { graph: laid } }));
+  }
+
+  get #canTimeline() { return this.#nodes.length > 0 && this.#nodes.every((n) => typeof n.tx === "number" && typeof n.ty === "number"); }
+
+  #placeNodes() {
+    for (const n of this.#nodes) {
+      const t = this.#layout === "timeline";
+      n.x = t ? n.tx! : n.nx;
+      n.y = t ? n.ty! : n.ny;
+    }
+  }
+
+  /** Switch between the default network layout and the opt-in timeline (papers placed by year). */
+  setLayout(layout: "network" | "timeline") {
+    if (layout === this.#layout || (layout === "timeline" && !this.#canTimeline)) return;
+    this.#period = undefined;
+    const keep = this.#selected;
+    this.#layout = layout;
+    this.#placeNodes();
+    this.#transform = zoomIdentity;
+    this.#render();
+    if (keep && this.#vis.has(keep)) this.#select(keep);
+    this.dispatchEvent(new CustomEvent("layout-change", { detail: { layout } }));
   }
 
   #domId(id: string): string {
@@ -428,7 +479,7 @@ export class ResearchGraph extends HTMLElement {
     ${this.#timelineHtml()}
     <div class="legend" role="group" aria-label="Show or hide node types">${types.map((t) =>
       `<button type="button" class="chip" data-type="${esc(t)}" aria-pressed="${!this.#hidden.has(t)}">${swatch(t)}${esc(styleFor(t).plural)} <span class="n">${count(t)}</span></button>`).join("")}</div>
-    <button type="button" class="list-btn" aria-controls="side" aria-expanded="true">${PANEL}<span>Hide list</span></button>
+    <button type="button" class="period" hidden aria-label="Show all years again"><span>Showing</span> <b></b> <span aria-hidden="true">✕</span></button>
   </div>`}
   <div class="stage" part="stage">
     <svg class="graph" role="img" aria-label="${esc(title)}. ${esc(summary(g))} Use the list to explore it with a keyboard.">
@@ -451,6 +502,7 @@ export class ResearchGraph extends HTMLElement {
     <div class="count" aria-live="polite"></div>
     <ul id="list" role="listbox" aria-label="People, papers and venues"></ul>
   </aside>
+  ${compact ? "" : `<button type="button" class="side-tab" aria-controls="side" aria-expanded="true" aria-label="Hide list" title="Hide list">${CHEVRON}</button>`}
   <div class="sr" aria-live="polite" id="announce"></div>
 </div>`;
 
@@ -485,22 +537,19 @@ export class ResearchGraph extends HTMLElement {
 
     // Frame the precomputed layout, leaving room for labels, legend and the year axis.
     const xs = this.#nodes.map((n) => n.x), ys = this.#nodes.map((n) => n.y);
-    const minX = Math.min(...xs) - 90, maxX = Math.max(...xs) + 90;
+    const ticksX = this.#layout === "timeline" && this.#graph!.meta.axis?.length ? this.#graph!.meta.axis : [];
+    let minX = Math.min(...xs, ...ticksX.map((t) => t.x0)) - 90, maxX = Math.max(...xs, ...ticksX.map((t) => t.x1)) + 90;
+    // Long records fill the width, so keep the zoom buttons off the axis.
+    if (ticksX.length && !this.#compact) maxX += (maxX - minX) * 0.05;
     const minY = Math.min(...ys) - 34, maxY = Math.max(...ys) + 58;
     svg.attr("viewBox", `${minX} ${minY} ${maxX - minX} ${maxY - minY}`);
 
     // Year axis: papers are placed left to right by publication year, so the
     // axis says how to read the horizontal position. Hide it with axis="none".
-    const ticks = yearTicks(this.#nodes);
-    const axisG = vp.select(".axis");
-    if (ticks.length > 1) {
-      const x0 = ticks[0].x - 24, x1 = ticks[ticks.length - 1].x + 24;
-      axisG.append("line").attr("class", "base").attr("x1", x0).attr("x2", x1).attr("y1", maxY - 30).attr("y2", maxY - 30);
-      axisG.append("text").attr("class", "name").attr("x", x1).attr("y", maxY - 36).text("Year published →");
-    }
-    const axis = axisG.selectAll("g").data(ticks).join("g");
-    axis.append("line").attr("x1", (t) => t.x).attr("x2", (t) => t.x).attr("y1", maxY - 33).attr("y2", maxY - 27);
-    axis.append("text").attr("x", (t) => t.x).attr("y", maxY - 10).text((t) => t.year);
+    // Long records group older years into bands (meta.axis). Drag along the
+    // axis, or click a year, to zoom into that period.
+    const ticks = this.#layout === "timeline" ? axisTicks(this.#graph!) : [];
+    if (ticks.length > 1) this.#drawAxis(vp.select<SVGGElement>(".axis"), ticks, minY, maxY);
 
     const edges = this.#graph!.edges.filter((e) => this.#byId.has(e.source) && this.#byId.has(e.target));
     vp.select(".edges").selectAll("path").data(edges).join("path")
@@ -545,9 +594,9 @@ export class ResearchGraph extends HTMLElement {
       svgEl.style.setProperty("--s", String(s));
       svgEl.classList.toggle("narrow", w < 560);
       nodeSel.attr("transform", (d) => `translate(${d.x},${d.y}) scale(${s})`);
-      labelSel.attr("y", (d) => d.y - (d.r + 7) * s);
       const shown = placeLabels(ranked.filter((n) => always.has(n.id))
-        .map((n) => ({ id: n.id, x: n.x, y: n.y - (n.r + 7) * s, text: short(n.label) })), 11.5 * s);
+        .map((n) => ({ id: n.id, x: n.x, y: n.y - (n.r + 7) * s, below: n.y + (n.r + 7 + 11.5) * s, text: short(n.label) })), 11.5 * s);
+      labelSel.attr("y", (d) => shown.get(d.id) ?? d.y - (d.r + 7) * s);
       labelSel.classed("crowded", (d) => always.has(d.id) && !shown.has(d.id));
       this.#positionCard();
     };
@@ -590,6 +639,90 @@ export class ResearchGraph extends HTMLElement {
     this.#entrance(nodeSel);
   }
 
+  #drawAxis(axisG: Selection<SVGGElement, unknown, null, undefined>, ticks: AxisTick[], minY: number, maxY: number) {
+    const x0 = ticks[0].x0, x1 = ticks[ticks.length - 1].x1;
+    if (this.#graph!.meta.axis?.length) {
+      // Faint guides between bands, so each period reads as a region.
+      for (const t of ticks.slice(1)) axisG.append("line").attr("class", "guide").attr("x1", t.x0).attr("x2", t.x0).attr("y1", minY + 20).attr("y2", maxY - 30);
+    }
+    const strip = axisG.append("rect").attr("class", "strip")
+      .attr("x", x0).attr("width", x1 - x0).attr("y", maxY - 44).attr("height", 44);
+    axisG.append("line").attr("class", "base").attr("x1", x0).attr("x2", x1).attr("y1", maxY - 30).attr("y2", maxY - 30);
+    axisG.append("text").attr("class", "name").attr("x", x1).attr("y", maxY - 36).text("Year published →");
+    const g = axisG.selectAll("g").data(ticks).join("g");
+    g.append("line").attr("x1", (t) => t.x).attr("x2", (t) => t.x).attr("y1", maxY - 33).attr("y2", maxY - 27);
+    g.append("text").attr("class", "tick").attr("x", (t) => t.x).attr("y", maxY - 10).text((t) => t.label)
+      .attr("tabindex", 0).attr("role", "button")
+      .attr("aria-label", (t) => `Show only ${t.from === t.to ? t.from : `${t.from} to ${t.to}`}`)
+      .on("click", (ev: MouseEvent, t) => { ev.stopPropagation(); this.#focusPeriod([t.from, t.to]); })
+      .on("keydown", (ev: KeyboardEvent, t) => {
+        if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); this.#focusPeriod([t.from, t.to]); }
+      });
+
+    // Brush: drag along the axis to zoom into a period.
+    const brush = axisG.append("rect").attr("class", "brush").attr("y", maxY - 44).attr("height", 44).attr("width", 0).style("display", "none");
+    const vpNode = axisG.node()!.parentNode as SVGGElement;
+    const toX = (ev: PointerEvent) => {
+      const m = vpNode.getScreenCTM();
+      if (!m) return 0;
+      const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(m.inverse());
+      return Math.max(x0, Math.min(x1, p.x));
+    };
+    let start: number | undefined;
+    const el = strip.node()!;
+    const stop = (ev: Event) => ev.stopPropagation();
+    el.addEventListener("mousedown", stop);
+    el.addEventListener("touchstart", stop, { passive: true });
+    el.addEventListener("click", stop);
+    el.addEventListener("pointerdown", (ev) => {
+      ev.stopPropagation();
+      start = toX(ev);
+      el.setPointerCapture(ev.pointerId);
+      brush.attr("x", start).attr("width", 0).style("display", null);
+    });
+    el.addEventListener("pointermove", (ev) => {
+      if (start === undefined) return;
+      const x = toX(ev);
+      brush.attr("x", Math.min(start, x)).attr("width", Math.abs(x - start));
+    });
+    el.addEventListener("pointerup", (ev) => {
+      if (start === undefined) return;
+      const x = toX(ev), a = Math.min(start, x), b = Math.max(start, x);
+      start = undefined;
+      brush.style("display", "none");
+      const hit = b - a > 6 ? ticks.filter((t) => t.x1 > a && t.x0 < b) : ticks.filter((t) => x >= t.x0 && x <= t.x1);
+      if (hit.length) this.#focusPeriod([Math.min(...hit.map((t) => t.from)), Math.max(...hit.map((t) => t.to))]);
+    });
+  }
+
+  /** Show only one period of the timeline, and zoom to fit it. Undefined shows everything. */
+  #focusPeriod(period?: [number, number]) {
+    this.#period = period;
+    this.#computeVisible();
+    this.#applyHidden();
+    this.#renderList();
+    if (this.#selected && !this.#vis.has(this.#selected)) this.#select(undefined);
+    else this.#highlight(this.#selected);
+    const label = period ? (period[0] === period[1] ? `${period[0]}` : `${period[0]}–${period[1]}`) : "";
+    const chip = this.#root.querySelector<HTMLButtonElement>(".period");
+    if (chip) {
+      chip.hidden = !period;
+      chip.querySelector("b")!.textContent = label;
+    }
+    const svg = this.#svg;
+    if (!svg) return;
+    const shown = this.#nodes.filter((n) => this.#vis.has(n.id));
+    if (!period || !shown.length) { this.#animateTo(zoomIdentity); return; }
+    const vb = svg.node()!.viewBox.baseVal;
+    const xs = shown.map((n) => n.x), ys = shown.map((n) => n.y);
+    const x0 = Math.min(...xs) - 70, x1 = Math.max(...xs) + 70, y0 = Math.min(...ys) - 40, y1 = Math.max(...ys) + 40;
+    const k = Math.max(1, Math.min(3, vb.width / (x1 - x0), vb.height / (y1 - y0)));
+    const cx = vb.x + vb.width / 2, cy = vb.y + vb.height / 2;
+    this.#animateTo(zoomIdentity.translate(cx - ((x0 + x1) / 2) * k, cy - ((y0 + y1) / 2) * k).scale(k));
+    const a = this.#root.querySelector("#announce");
+    if (a) a.textContent = `Showing ${label} only: ${shown.filter((n) => n.type === "paper").length} papers.`;
+  }
+
   /** A short reveal in publication order. Skipped when reduced motion is requested. */
   #entrance(nodeSel: Selection<SVGGElement, ViewNode, any, unknown>) {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -622,7 +755,7 @@ export class ResearchGraph extends HTMLElement {
     r.querySelectorAll<HTMLButtonElement>("[data-zoom]").forEach((b) =>
       b.addEventListener("click", () => {
         const k = b.dataset.zoom;
-        if (k === "reset") this.#animateTo(zoomIdentity);
+        if (k === "reset") { if (this.#period) this.#focusPeriod(undefined); else this.#animateTo(zoomIdentity); }
         else this.#animateTo(this.#transform.scale(k === "in" ? 1.4 : 1 / 1.4), true);
       }));
     r.querySelector(".play")?.addEventListener("click", () => this.#togglePlay());
@@ -655,7 +788,8 @@ export class ResearchGraph extends HTMLElement {
       if (menu && !menu.hidden && !(ev.target as Element).closest(".menu,.dl-btn")) this.#setMenu(false);
     });
 
-    r.querySelector<HTMLButtonElement>(".list-btn")?.addEventListener("click", () =>
+    r.querySelector<HTMLButtonElement>(".period")?.addEventListener("click", () => this.#focusPeriod(undefined));
+    r.querySelector<HTMLButtonElement>(".side-tab")?.addEventListener("click", () =>
       this.#setSideOpen(r.querySelector(".rg")!.classList.contains("list-closed"), true));
     if (!this.#compact) this.#setSideOpen(this.#sidePref());
 
@@ -715,12 +849,13 @@ export class ResearchGraph extends HTMLElement {
   #setSideOpen(open: boolean, user = false) {
     const r = this.#root;
     const rg = r.querySelector(".rg");
-    const btn = r.querySelector<HTMLButtonElement>(".list-btn");
+    const btn = r.querySelector<HTMLButtonElement>(".side-tab");
     if (!rg || !btn) return;
     const hadFocus = !open && r.querySelector(".side")?.contains(r.activeElement);
     rg.classList.toggle("list-closed", !open);
     btn.setAttribute("aria-expanded", String(open));
-    btn.querySelector("span")!.textContent = open ? "Hide list" : "Show list";
+    btn.setAttribute("aria-label", open ? "Hide list" : "Show list");
+    btn.title = open ? "Hide list" : "Show list";
     if (!user) return;
     try { localStorage.setItem(LIST_KEY, open ? "open" : "closed"); } catch { /* storage blocked */ }
     if (hadFocus) btn.focus();
@@ -828,7 +963,9 @@ export class ResearchGraph extends HTMLElement {
   /** Recompute which nodes show, from the type filters and the year slider. */
   #computeVisible() {
     const until = this.#until;
-    const paperOk = (p: ViewNode) => until === undefined || (year(p) > 0 && year(p) <= until);
+    const per = this.#period;
+    const paperOk = (p: ViewNode) => (until === undefined || (year(p) > 0 && year(p) <= until)) &&
+      (!per || (year(p) >= per[0] && year(p) <= per[1]));
     const vis = new Set<string>();
     for (const n of this.#nodes) {
       if (this.#hidden.has(n.type)) continue;
@@ -947,14 +1084,15 @@ export class ResearchGraph extends HTMLElement {
     const v = (k: string) => cs.getPropertyValue(k).trim() || undefined;
     const sub: Graph = {
       ...g,
-      nodes: g.nodes.filter((n) => this.#vis.has(n.id)),
+      meta: this.#layout === "timeline" ? g.meta : { ...g.meta, axis: undefined },
+      nodes: g.nodes.filter((n) => this.#vis.has(n.id)).map((n) => ({ ...n, x: this.#byId.get(n.id)!.x, y: this.#byId.get(n.id)!.y })),
       edges: g.edges.filter((e) => this.#vis.has(e.source) && this.#vis.has(e.target)),
     };
     return renderSvg(sub, {
       theme: this.#isDark ? "dark" : "light",
       background: !this.hasAttribute("transparent"),
       title: true,
-      axis: this.getAttribute("axis") !== "none",
+      axis: this.getAttribute("axis") !== "none" && this.#layout === "timeline",
       colors: {
         author: v("--rg-author"), paper: v("--rg-paper"), conference: v("--rg-conference"), journal: v("--rg-journal"),
         self: v("--rg-self"), ink: v("--rg-ink"), surface: v("--rg-surface"),

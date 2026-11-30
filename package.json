@@ -40,7 +40,7 @@
     "build": "node build.mjs",
     "typecheck": "tsc -p .",
     "test": "tsx --test test/*.test.ts",
-    "demo": "npm run build && node dist/cli.js examples/sample.bib -a examples/aliases.yaml -o demo/out",
+    "demo": "npm run build && node dist/cli.js examples/sample.bib -a examples/aliases.yaml -o demo/out --no-input && node dist/cli.js examples/synthetic-large.bib --self \"Rivera, Sam\" --title \"Sam Rivera (synthetic test data)\" -o demo/large --no-input",
     "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {

@@ -38,6 +38,21 @@ export interface GraphNode {
   /** Precomputed layout position (present in laid-out graphs). */
   x?: number;
   y?: number;
+  /** Position in the optional timeline layout (papers placed by year). */
+  tx?: number;
+  ty?: number;
+}
+
+/** One column of the time axis: a single year, or a band of older years. */
+export interface TimeBand {
+  from: number;
+  to: number;
+  label: string;
+  papers: number;
+  /** Centre and extent in layout coordinates. */
+  x: number;
+  x0: number;
+  x1: number;
 }
 
 export interface GraphEdge {
@@ -60,6 +75,8 @@ export interface Graph {
     /** Human-readable note on how a curated view was selected. */
     selection?: string;
     source?: string;
+    /** Time axis for the timeline layout, when years were grouped into bands. */
+    axis?: TimeBand[];
   };
   nodes: GraphNode[];
   edges: GraphEdge[];

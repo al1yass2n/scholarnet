@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>bib2graph stress test: a long career (synthetic data)</title>
+<script type="module" src="large/research-graph.js"></script>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; font: 16px/1.6 system-ui, sans-serif; background: #fbfaf7; color: #222; }
+  @media (prefers-color-scheme: dark) { body { background: #121212; color: #e8e8e8; } }
+  main { max-width: 1200px; margin: 0 auto; padding: 32px 24px 64px; }
+  h1 { font-size: 26px; margin: 0 0 6px; }
+  .warn { display: inline-block; padding: 6px 12px; border-radius: 8px; background: #fff3cd; color: #5c4400; font-size: 14px; margin: 0 0 20px; }
+  research-graph { border: 1px solid rgba(127, 127, 127, 0.25); border-radius: 12px; --rg-height: 760px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Stress test: a 25-year career</h1>
+  <p class="warn"><strong>Synthetic test data.</strong> Every person, paper and venue on this page is invented (examples/synthetic-large.bib), to test how bib2graph handles about 250 papers.</p>
+  <research-graph src="large/graph.json"></research-graph>
+  <p><a href="./">← Back to the sample homepage</a></p>
+</main>
+</body>
+</html>
