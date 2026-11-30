@@ -128,3 +128,26 @@ export function placeLabels(cands: LabelCandidate[], fontSize: number): Set<stri
   }
   return out;
 }
+
+/**
+ * Year ticks for the timeline axis: each year sits at the mean x of its
+ * papers (the layout pulls papers toward their year), thinned so labels
+ * never overlap.
+ */
+export function yearTicks(nodes: { type: string; x?: number; attrs: Record<string, unknown> }[], minGap = 34): { year: number; x: number }[] {
+  const sums = new Map<number, { s: number; n: number }>();
+  for (const n of nodes) {
+    if (n.type !== "paper" || typeof n.attrs.year !== "number" || n.x === undefined) continue;
+    const a = sums.get(n.attrs.year) ?? { s: 0, n: 0 };
+    a.s += n.x; a.n++;
+    sums.set(n.attrs.year, a);
+  }
+  const ticks = [...sums].map(([year, a]) => ({ year, x: a.s / a.n })).sort((a, b) => a.year - b.year);
+  const out: { year: number; x: number }[] = [];
+  for (const t of ticks) {
+    // Keep years in order left to right; skip any that would collide or run backwards.
+    const prev = out[out.length - 1];
+    if (!prev || t.x - prev.x >= minGap) out.push(t);
+  }
+  return out;
+}

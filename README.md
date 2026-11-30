@@ -6,7 +6,12 @@ Turn a BibTeX file into an interactive research network you can embed in any web
 
 bib2graph reads your `.bib` file and builds a graph with four kinds of nodes: **authors**, **papers**, **conferences** and **journals**. Authors link to the papers they wrote, and papers link to the conference or journal where they appeared. You get:
 
-- **`<research-graph>`**, a web component that works in any site (plain HTML, Hugo, Jekyll, Astro, WordPress, Quarto...). It shows the graph next to a searchable, keyboard-accessible list. Selecting a node highlights its connections and offers its link (DOI, paper URL, homepage or venue website) when the data has one.
+- **`<research-graph>`**, a web component that works in any site (plain HTML, Hugo, Jekyll, Astro, WordPress, Quarto...). It shows the graph next to a searchable, keyboard-accessible list. Clicking a node opens a details card:
+  - **Paper**: kind (journal article, conference paper, talk or poster, preprint...), authors in order, venue, volume and pages, a **Read paper** link (DOI, URL or arXiv) and **Copy citation**.
+  - **Author**: papers per year, coauthors ranked by shared papers, every paper, homepage link.
+  - **Venue**: full name, papers published there, website link.
+
+  Every item in a card is clickable, so visitors can keep walking through your record.
 - **A curated homepage graphic**, as a compact embed or a static `home.svg`.
 - **A review report** listing names that *might* be the same person or venue. bib2graph never merges by guessing. You decide, in a small aliases file.
 
@@ -68,16 +73,39 @@ research-graph {
   --rg-journal: #00b894;
   --rg-self: #f2a600;
   --rg-font: "Inter", sans-serif;
+  --rg-font-display: "Source Serif 4", Georgia, serif;
 }
 ```
 
-Parts are exposed for deeper styling: `::part(root)`, `::part(stage)`, `::part(panel)`, `::part(details)`.
+Parts are exposed for deeper styling: `::part(root)`, `::part(header)`, `::part(stage)`, `::part(card)`, `::part(panel)`. Use `header="none"` to hide the built-in title and summary.
+
+**Behaviour.** Papers are placed left to right by year, with a faint year axis underneath. Hover highlights a node's neighbours; click opens its card. Esc closes the card and returns focus. Animations are skipped for visitors who prefer reduced motion. Your own node (`self`) gets a soft halo.
 
 **Events.** `node-select` fires with `event.detail.node` (or `null`), and `graph-load` fires when data is ready. Call `element.select("author:doe-jane")` to select a node from your own code.
 
 ### Hugo, Jekyll and others
 
 Copy the output folder into your site's static files (`static/` in Hugo, the site root in Jekyll, `public/` in Astro), then paste the HTML above into a page or template. No build plugin is needed.
+
+## Messy BibTeX is expected
+
+Bibliographies exported from Zotero, Mendeley, Google Scholar, JabRef or written by hand are inconsistent. bib2graph normalizes them before building anything, and lists every change in `review.md`:
+
+| Problem | What happens |
+|---|---|
+| BibLaTeX fields (`journaltitle`, `date`, `eventtitle`) and types (`@online`, `@report`, `@thesis`, `@presentation`...) | Mapped to their BibTeX equivalents |
+| LaTeX accents in any form (`M{\"u}ller`, `M\"uller`, `M\"{u}ller`) | Decoded to Unicode, so they're the same person |
+| Organizations as authors (`{World Health Organization}`) | Kept as one name, never split or compared as a person |
+| `and others` / `et al.` | Shown as "and others"; no fictional person is added |
+| No venue field | Taken from `note` or `howpublished` only when it clearly names an event |
+| arXiv-only entries | Found in `journal`, `eprint`, `note` or `url`; shown as preprints with an arXiv link, not as a journal |
+| Same DOI twice | One paper kept, the duplicate reported |
+| Same citation key twice | Both kept, the second renamed and reported |
+| Whole volumes (`@proceedings`, `@collection`) | Skipped and reported (they aren't papers you wrote) |
+| Unknown entry types, missing title or year | Kept with what information there is, and reported |
+| Broken syntax | That entry is skipped with its line number; the rest of the file still builds |
+
+`examples/messy.bib` shows all of these at once.
 
 ## Names: merging, and the review report
 
@@ -145,6 +173,7 @@ bib2graph <file.bib> [options]
       --since <year>      homepage: only papers from this year on
       --max <n>           homepage: at most n papers
       --theme <t>         home.svg theme: light | dark
+      --no-misc-venues    don't link talks and posters (@misc) to the event in howpublished
       --strict            exit with code 2 if anything needs review (useful in CI)
 ```
 
