@@ -97,6 +97,54 @@ Parts are exposed for deeper styling: `::part(root)`, `::part(header)`, `::part(
 
 Copy the output folder into your site's static files (`static/` in Hugo, the site root in Jekyll, `public/` in Astro), then paste the HTML above into a page or template. No build plugin is needed.
 
+## Recommended BibTeX format
+
+bib2graph reads almost any .bib file, but the graph is only as complete as the data. Each entry should have:
+
+| Field | Why | Example |
+|---|---|---|
+| `author` | Full names, separated by `and`. Full given names let the same person be recognised across papers. | `author = {Yassin, Ali and Seba, Hamida}` |
+| `title` | Shown on the node and in the card. | `title = {Backbone Extraction in Weighted Networks}` |
+| `year` | Places the paper on the timeline and the year slider. | `year = {2024}` |
+| `journal` or `booktitle` | The venue: `journal` for `@article`, `booktitle` for `@inproceedings`. Add the acronym in parentheses once and it's learned for every entry. | `booktitle = {International Conference on Complex Networks (COMPLEX NETWORKS)}` |
+| `doi` or `url` | The "Read paper" link. Write only the DOI itself. | `doi = {10.1038/s41598-023-12345-6}` |
+| `featured` (optional) | Puts the paper on the homepage graph. | `featured = {true}` |
+
+Talks, posters and abstracts go in `@misc` with the event in `howpublished`. A link is optional for those.
+
+```bibtex
+@inproceedings{yassin2024backbone,
+  author    = {Yassin, Ali and Cherifi, Hocine and Seba, Hamida},
+  title     = {Backbone Extraction in Weighted Networks},
+  booktitle = {International Conference on Complex Networks (COMPLEX NETWORKS)},
+  year      = {2024},
+  doi       = {10.1007/978-3-031-00000-0_1},
+  featured  = {true}
+}
+```
+
+### Checking your file
+
+`bib2graph check` works like a spell-checker. It lists every entry that breaks these rules, with the line number and a concrete fix:
+
+```
+$ bib2graph check refs.bib
+refs.bib:42  error    smith2021: has no year
+    fix: add  year = {2024}
+refs.bib:57  warning  doe2022: is an @inproceedings without a booktitle
+    fix: add  booktitle = {Full Conference Name (ACRONYM)}
+refs.bib:63  tip      lee2020: initials only: "Lee, J."
+    fix: write full given names (Doe, Jane) so the same person is recognised across papers
+
+1 error, 1 warning, 1 tip in 35 entries.
+```
+
+**Missing data is your call.** bib2graph never fills a gap itself. You either supply the value or continue without it:
+
+- **Supply it:** `bib2graph check refs.bib --fix` asks for each missing year, venue and DOI. Press Enter to skip one, or `q` to stop. Your answers are added to the entry and nothing else in the file changes. The previous version is saved as `refs.bib.bak`. A normal build asks the same question when it runs in a terminal (`--no-input` turns this off).
+- **Continue:** the graph is built with the gaps, which are listed in `review.md`. The paper still appears, without the missing year, venue or link.
+- **In CI:** `--strict` makes the build fail while anything is missing or a name needs a decision.
+
 ## Messy BibTeX is expected
 
 Bibliographies exported from Zotero, Mendeley, Google Scholar, JabRef or written by hand are inconsistent. bib2graph normalizes them before building anything, and lists every change in `review.md`:
@@ -178,6 +226,10 @@ The curated graph always includes the real authors and venues of the chosen pape
 ## CLI reference
 
 ```
+bib2graph check <file.bib> [--fix] [--strict]
+  Lists entries that break the recommended format, with a fix for each.
+  Exits 1 on errors (with --strict, on warnings too). --fix asks for missing values.
+
 bib2graph <file.bib> [options]
 
   -o, --out <dir>         output directory (default ./bib2graph-out)
@@ -188,8 +240,11 @@ bib2graph <file.bib> [options]
       --since <year>      homepage: only papers from this year on
       --max <n>           homepage: at most n papers
       --theme <t>         home.svg theme: light | dark
+      --palette <name>    default | sunset | forest | mono
+      --no-bibtex         don't include each entry's BibTeX (hides "Copy BibTeX")
       --no-misc-venues    don't link talks and posters (@misc) to the event in howpublished
-      --strict            exit with code 2 if anything needs review (useful in CI)
+      --no-input          never ask questions, even in a terminal
+      --strict            exit with code 2 if data is missing or a name needs a decision (useful in CI)
 ```
 
 ## The graph format

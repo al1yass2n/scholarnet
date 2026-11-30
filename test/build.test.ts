@@ -164,3 +164,31 @@ test("each paper carries clean BibTeX for copying", () => {
   assert.equal(again.key, "doe2019calibration");
   assert.equal(again.fields.title, "Calibration of Structured Predictors");
 });
+
+test("check lists format problems with fixes, and --fix only adds what the user typed", async () => {
+  const { checkBibtex, insertFields, validateAnswer } = await import("../src/core/check.js");
+  const src = `% my refs
+@article{a1,
+  author = {Doe, J. and Smith, John},
+  title = {One},
+  journal = {Nature}
+}
+@inproceedings{b2, author={Doe, Jane}, title={Two}, year={2021}, doi={10.1/x}}
+`;
+  const parse = parseBibtex(src);
+  const r = checkBibtex(parse);
+  const rules = r.issues.map((i) => `${i.key}:${i.rule}`);
+  assert.ok(rules.includes("a1:no-year") && rules.includes("a1:no-link") && rules.includes("a1:author-initials"));
+  assert.ok(rules.includes("b2:no-venue"));
+  assert.ok(!rules.some((x) => x.startsWith("b2:no-link")));
+  assert.deepEqual(validateAnswer("year", "21"), { error: "enter a four-digit year, like 2024" });
+  assert.deepEqual(validateAnswer("doi", "https://doi.org/10.1000/ABC"), { field: "doi", value: "10.1000/abc" });
+  assert.deepEqual(validateAnswer("doi", "https://example.org/p"), { field: "url", value: "https://example.org/p" });
+  const out = insertFields(src, [
+    { key: "a1", line: 2, field: "year", value: "2020" },
+    { key: "b2", line: 7, field: "booktitle", value: "Conf X" },
+  ]);
+  assert.equal(out.replace("\n  year = {2020},", "").replace("\n  booktitle = {Conf X},", ""), src);
+  const after = checkBibtex(parseBibtex(out)).issues.map((i) => `${i.key}:${i.rule}`);
+  assert.ok(!after.includes("a1:no-year") && !after.includes("b2:no-venue"));
+});

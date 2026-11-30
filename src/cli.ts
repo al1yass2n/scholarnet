@@ -4,7 +4,9 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { createInterface } from "node:readline/promises";
 import { parseBibtex } from "./core/bibtex.js";
+import { checkBibtex, insertFields, renderCheck, validateAnswer, type CheckIssue, type CheckResult } from "./core/check.js";
 import { buildGraph } from "./core/build.js";
 import { parseAliasConfig, type AliasConfig } from "./core/config.js";
 import { curate } from "./core/curate.js";
@@ -17,7 +19,10 @@ import { PALETTES } from "./core/style.js";
 const HELP = `bib2graph: turn a BibTeX file into an interactive research network.
 
 Usage
-  bib2graph <file.bib> [options]
+  bib2graph <file.bib> [options]      build the graph
+  bib2graph check <file.bib> [--fix]  list entries that break the recommended
+                                      format, with a fix for each; --fix asks
+                                      you for missing values and adds them
 
 Output (in --out, default ./bib2graph-out)
   graph.json         full graph (authors, papers, conferences, journals)
@@ -35,15 +40,17 @@ Options
       --home <mode>       homepage selection: auto | featured | recent (default auto)
       --since <year>      homepage: only papers from this year on
       --max <n>           homepage: at most n papers
-      --theme <t>         home.svg theme: light | dark
+      --theme <t>         home.svg theme: light | dark (default light)
       --palette <name>    colours: default | sunset | forest | mono
-      --no-bibtex         don't include each entry's BibTeX (hides "Copy BibTeX") (default light)
+      --no-bibtex         don't include each entry's BibTeX (hides "Copy BibTeX")
       --no-misc-venues    don't link @misc entries (talks, posters) to the event in howpublished
-      --strict            exit with code 2 if anything needs review
+      --strict            exit with code 2 if names need a decision or data is
+                          missing (check: exit 1 on warnings too, not only errors)
+      --no-input          never ask questions, even in a terminal
   -h, --help              show this help
 `;
 
-function main(argv: string[]): number {
+async function main(argv: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
@@ -60,6 +67,8 @@ function main(argv: string[]): number {
       "no-misc-venues": { type: "boolean" },
       "no-bibtex": { type: "boolean" },
       palette: { type: "string" },
+      fix: { type: "boolean" },
+      "no-input": { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
   });
@@ -67,6 +76,9 @@ function main(argv: string[]): number {
     process.stdout.write(HELP);
     return values.help ? 0 : 1;
   }
+  const isCheck = positionals[0] === "check";
+  if (isCheck) positionals.shift();
+  if (positionals.length === 0) return fail("missing the .bib file");
   const bibPath = resolve(positionals[0]);
   if (!existsSync(bibPath)) return fail(`File not found: ${bibPath}`);
   const outDir = resolve(values.out ?? "bib2graph-out");
@@ -81,6 +93,24 @@ function main(argv: string[]): number {
   }
   if (values.self) config.self = values.self;
   if (values.title) config.title = values.title;
+  const interactive = !values["no-input"] && !!process.stdin.isTTY && !!process.stdout.isTTY;
+  const log = (s: string) => process.stdout.write(s + "\n");
+  const buildOpts = { config, miscVenues: !values["no-misc-venues"] };
+
+  if (isCheck) {
+    let parse = parseBibtex(readFileSync(bibPath, "utf8"));
+    let checked = checkBibtex(parse, buildOpts);
+    process.stdout.write(renderCheck(checked, basename(bibPath)));
+    if (values.fix) {
+      if (!interactive) return fail("--fix asks you for values, so it needs a terminal (and no --no-input)");
+      if (await fillGaps(bibPath, checked.issues)) {
+        parse = parseBibtex(readFileSync(bibPath, "utf8"));
+        checked = checkBibtex(parse, buildOpts);
+        log(`Now: ${checked.counts.error} errors, ${checked.counts.warning} warnings, ${checked.counts.tip} tips.`);
+      }
+    }
+    return checked.counts.error || (values.strict && checked.counts.warning) ? 1 : 0;
+  }
 
   const homeMode = (values.home ?? "auto") as "auto" | "featured" | "recent";
   if (!["auto", "featured", "recent"].includes(homeMode)) return fail("--home must be auto, featured or recent");
@@ -93,7 +123,21 @@ function main(argv: string[]): number {
   }
 
   // Build
-  const parse = parseBibtex(readFileSync(bibPath, "utf8"));
+  let parse = parseBibtex(readFileSync(bibPath, "utf8"));
+  let checked = checkBibtex(parse, buildOpts);
+  const gaps = (c: CheckResult) => c.issues.filter((i) => i.severity !== "tip" && !/^(author|venue)-/.test(i.rule));
+  const fillable = checked.issues.filter((i) => i.ask);
+  if (interactive && fillable.length) {
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    const a = (await rl.question(`${fillable.length} value${fillable.length === 1 ? " is" : "s are"} missing (years, venues, DOIs...). Type them in now? [y/N] `)).trim().toLowerCase();
+    rl.close();
+    if (a === "y" || a === "yes") {
+      if (await fillGaps(bibPath, checked.issues)) {
+        parse = parseBibtex(readFileSync(bibPath, "utf8"));
+        checked = checkBibtex(parse, buildOpts);
+      }
+    } else log("Continuing with the gaps; they are listed in review.md.");
+  }
   const source = basename(bibPath);
   const result = buildGraph(parse.entries, { config, source, miscVenues: !values["no-misc-venues"], bibtex: !values["no-bibtex"] });
   if (result.graph.nodes.length === 0) return fail("No usable entries found in the .bib file.");
@@ -105,7 +149,7 @@ function main(argv: string[]): number {
   write("graph.json", JSON.stringify(full, null, 2) + "\n");
   write("graph.home.json", JSON.stringify(home, null, 2) + "\n");
   write("home.svg", renderSvg(home, { theme: values.theme === "dark" ? "dark" : "light", palette }));
-  write("review.md", renderReview(result, parse, source));
+  write("review.md", renderReview(result, parse, source) + renderGaps(gaps(checked), source));
 
   const here = dirname(fileURLToPath(import.meta.url));
   const componentPath = [join(here, "research-graph.js"), join(here, "..", "dist", "research-graph.js")].find(existsSync);
@@ -119,13 +163,51 @@ function main(argv: string[]): number {
   // Summary
   const c = (t: string) => full.nodes.filter((n) => n.type === t).length;
   const pending = result.review.filter((r) => r.kind.startsWith("author-") || r.kind.startsWith("venue-")).length;
-  const log = (s: string) => process.stdout.write(s + "\n");
   log(`Read ${parse.entries.length} entries from ${source}${parse.errors.length ? ` (${parse.errors.length} could not be parsed)` : ""}.`);
   log(`Graph: ${c("paper")} papers, ${c("author")} authors, ${c("conference")} conferences, ${c("journal")} journals, ${full.edges.length} links.`);
   log(`Homepage: ${home.meta.selection}.`);
+  const missing = gaps(checked).length;
+  if (missing) log(`${missing} gap${missing === 1 ? "" : "s"} in the data (shown as they are, nothing filled in). Run \`bib2graph check ${source}\` for fixes.`);
   log(pending ? `${pending} name${pending === 1 ? "" : "s"} need${pending === 1 ? "s" : ""} review: see ${join(outDir, "review.md")}` : "No ambiguous names.");
   log(`Wrote ${outDir}/`);
-  return values.strict && pending ? 2 : 0;
+  return values.strict && (pending || missing) ? 2 : 0;
+}
+
+/** Ask for each missing value; write answers into the .bib (with a .bak copy). */
+async function fillGaps(bibPath: string, issues: CheckIssue[]): Promise<boolean> {
+  const asks = issues.filter((i) => i.ask && i.line);
+  if (!asks.length) { process.stdout.write("Nothing to fill in.\n"); return false; }
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  process.stdout.write(`\n${asks.length} missing value${asks.length === 1 ? "" : "s"}. Press Enter to skip one, or type q to stop.\n`);
+  const additions: { key: string; line: number; field: string; value: string }[] = [];
+  try {
+    outer: for (const i of asks) {
+      const ask = i.ask!;
+      for (let tries = 0; tries < 3; tries++) {
+        const answer = (await rl.question(`  ${i.key}: ${ask.prompt} (e.g. ${ask.example}): `)).trim();
+        if (answer === "q") break outer;
+        if (!answer) break;
+        const v = validateAnswer(ask.field, answer);
+        if ("error" in v) { process.stdout.write(`    ${v.error}\n`); continue; }
+        additions.push({ key: i.key, line: i.line!, ...v });
+        break;
+      }
+    }
+  } finally { rl.close(); }
+  if (!additions.length) { process.stdout.write("No changes made.\n"); return false; }
+  const text = readFileSync(bibPath, "utf8");
+  const backup = bibPath + ".bak";
+  copyFileSync(bibPath, backup);
+  writeFileSync(bibPath, insertFields(text, additions));
+  process.stdout.write(`Added ${additions.length} field${additions.length === 1 ? "" : "s"} to ${basename(bibPath)} (previous version saved as ${basename(backup)}).\n`);
+  return true;
+}
+
+function renderGaps(issues: CheckIssue[], source: string): string {
+  if (!issues.length) return "";
+  const out = ["", "## Missing or malformed data", "", `Shown as they are; nothing was filled in. Run \`bib2graph check ${source} --fix\` to type in missing values.`, ""];
+  for (const i of issues) out.push(`- ${i.line ? `line ${i.line}, ` : ""}${i.key ? `\`${i.key}\` ` : ""}${i.message}. Fix: ${i.fix.replace(/\s{2,}/g, " ")}`);
+  return out.join("\n") + "\n";
 }
 
 function fail(msg: string): number {
@@ -133,4 +215,4 @@ function fail(msg: string): number {
   return 1;
 }
 
-process.exitCode = main(process.argv.slice(2));
+main(process.argv.slice(2)).then((code) => { process.exitCode = code; });

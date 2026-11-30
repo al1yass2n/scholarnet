@@ -10,3 +10,4 @@ export { renderStandaloneHtml } from "./core/html.js";
 export { latexToUnicode } from "./core/latex.js";
 export { parseName, splitNames } from "./core/names.js";
 export { normalizeVenue } from "./core/venues.js";
+export { checkBibtex, renderCheck, insertFields, validateAnswer, type CheckIssue, type CheckResult } from "./core/check.js";
