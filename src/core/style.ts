@@ -32,11 +32,77 @@ export function styleFor(type: string): TypeStyle {
   return TYPE_STYLES[type] ?? { ...FALLBACK_STYLE, label: cap(type), plural: cap(type) + "s" };
 }
 
-/** SVG path for a node of the given type and radius (area-matched across shapes). */
+/** Polygon with softly rounded corners (quadratic curves at each vertex). */
+function roundedPolygon(pts: [number, number][], round: number): string {
+  const n = pts.length;
+  const f = (v: number) => +v.toFixed(2);
+  let d = "";
+  for (let i = 0; i < n; i++) {
+    const [x, y] = pts[i], [px, py] = pts[(i - 1 + n) % n], [nx, ny] = pts[(i + 1) % n];
+    const a: [number, number] = [x + (px - x) * round, y + (py - y) * round];
+    const b: [number, number] = [x + (nx - x) * round, y + (ny - y) * round];
+    d += `${i ? "L" : "M"}${f(a[0])},${f(a[1])}Q${f(x)},${f(y)} ${f(b[0])},${f(b[1])}`;
+  }
+  return d + "Z";
+}
+
+/**
+ * SVG path for a node of the given type and radius. Shapes are area-matched
+ * to a circle of radius r, so size still means the same thing across types:
+ * people are circles, papers rounded squares, conferences hexagons and
+ * journals rounded diamonds.
+ */
 export function shapePath(type: string, r: number): string {
-  const style = styleFor(type);
-  const area = Math.PI * r * r * (style.shape === symbolTriangle ? 1.35 : 1);
-  return symbol(style.shape, area)() ?? "";
+  switch (type) {
+    case "author": return symbol(symbolCircle, Math.PI * r * r)() ?? "";
+    case "paper": {
+      const h = (r * Math.sqrt(Math.PI)) / 2;
+      return roundedPolygon([[-h, -h], [h, -h], [h, h], [-h, h]], 0.3);
+    }
+    case "conference": {
+      const R = r * Math.sqrt((2 * Math.PI) / (3 * Math.sqrt(3))) * 1.12;
+      return roundedPolygon(Array.from({ length: 6 }, (_, i) => {
+        const t = (Math.PI / 3) * i;
+        return [R * Math.cos(t), R * Math.sin(t)] as [number, number];
+      }), 0.18);
+    }
+    case "journal": {
+      // Kept a little under area-matched, so the tall tips don't reach the label above.
+      return roundedPolygon([[0, -r * 1.22], [r * 1.08, 0], [0, r * 1.22], [-r * 1.08, 0]], 0.2);
+    }
+    default: {
+      const style = styleFor(type);
+      return symbol(style.shape, Math.PI * r * r * (style.shape === symbolTriangle ? 1.35 : 1))() ?? "";
+    }
+  }
+}
+
+/** Papers that aren't formally published (preprints, talks, posters, manuscripts) are drawn outlined. */
+export function isInformal(attrs: Record<string, unknown>): boolean {
+  return attrs.preprint === true || attrs.form === "abstract" || attrs.entryType === "unpublished";
+}
+
+/** Smallest author radius that shows initials inside the circle. */
+export const INITIALS_MIN_R = 9;
+/** Initials go on at most this many of the most connected people, so big graphs stay calm. */
+export const INITIALS_MAX = 10;
+
+/** Ids of the people whose circles carry initials. */
+export function initialsSet<T extends { id: string; type: string; label: string }>(nodes: T[], radius: (n: T) => number): Set<string> {
+  return new Set(nodes.filter((n) => n.type === "author" && radius(n) >= INITIALS_MIN_R && initials(n.label) !== "")
+    .sort((a, b) => radius(b) - radius(a)).slice(0, INITIALS_MAX).map((n) => n.id));
+}
+
+/**
+ * Initials for a person's label: first letter of the first and last word
+ * ("Sofía García" → "SG"). Organizations and single names give one or two
+ * letters. Returns "" when there is nothing letter-like to show.
+ */
+export function initials(label: string): string {
+  const words = label.replace(/[(),.]/g, " ").split(/\s+/).filter((w) => /\p{L}/u.test(w));
+  if (!words.length) return "";
+  const first = (w: string) => w.match(/\p{L}/u)![0].toUpperCase();
+  return words.length === 1 ? first(words[0]) : first(words[0]) + first(words[words.length - 1]);
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

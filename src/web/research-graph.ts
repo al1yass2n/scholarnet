@@ -26,7 +26,7 @@ import { select, type Selection } from "d3-selection";
 import { zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
 import { axisTicks, layoutGraph, nodeRadius, placeLabels, type AxisTick } from "../core/layout.js";
 import type { Graph, GraphEdge, GraphNode } from "../core/schema.js";
-import { PALETTES, SELF_RING, TYPE_STYLES, shapePath, styleFor, type PaletteColors } from "../core/style.js";
+import { PALETTES, SELF_RING, TYPE_STYLES, initials, initialsSet, isInformal, shapePath, styleFor, type PaletteColors } from "../core/style.js";
 import { arc, renderShareCard, renderSvg, summary } from "../core/svg.js";
 
 interface ViewNode extends GraphNode {
@@ -133,7 +133,12 @@ svg.graph:active { cursor: grabbing; }
 .nodes .shape { stroke: var(--rg-surface); stroke-width: 1.5; transform-box: fill-box; transform-origin: center;
   transition: transform 200ms cubic-bezier(.3,1.6,.6,1), stroke 200ms; }
 .nodes g.node:hover .shape, .nodes g.node.sel .shape { transform: scale(1.3); }
+.nodes g.node:hover .shape, .nodes g.node.near .shape, .nodes g.node.sel .shape { filter: drop-shadow(0 0 5px color-mix(in srgb, currentColor 55%, transparent)); }
 .nodes g.node.sel .shape { stroke: var(--rg-ink); stroke-width: 1.5; }
+.nodes .shape.outline { fill: var(--rg-surface); stroke: currentColor; stroke-width: 1.6; }
+.nodes .ini { fill: var(--rg-surface); font: 650 10px/1 var(--rg-font); text-anchor: middle; dominant-baseline: central; pointer-events: none;
+  letter-spacing: .02em; transform-box: fill-box; transform-origin: center; transition: transform 200ms cubic-bezier(.3,1.6,.6,1); }
+.nodes g.node:hover .ini, .nodes g.node.sel .ini { transform: scale(1.3); }
 .nodes .hit { fill: transparent; }
 .nodes .ring { fill: none; stroke: var(${SELF_RING.cssVar}); stroke-width: 2; }
 .nodes .halo { fill: url(#rg-halo); animation: breathe 4.5s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
@@ -586,8 +591,15 @@ export class ResearchGraph extends HTMLElement {
     nodeSel.filter((d) => d.id === self).append("circle").attr("class", "halo").attr("r", (d) => d.r * 3.2);
     nodeSel.append("circle").attr("class", "hit").attr("r", (d) => Math.max(d.r + 5, 11));
     nodeSel.filter((d) => d.id === self || d.attrs.member === true).append("circle").attr("class", "ring").attr("r", (d) => d.r + 4.5);
-    nodeSel.append("path").attr("class", "shape").attr("d", (d) => shapePath(d.type, d.r))
-      .attr("fill", (d) => `var(${styleFor(d.type).cssVar}, var(--rg-other))`);
+    nodeSel.append("path").attr("class", (d) => (d.type === "paper" && isInformal(d.attrs) ? "shape outline" : "shape"))
+      .attr("d", (d) => shapePath(d.type, d.r))
+      .attr("fill", (d) => `var(${styleFor(d.type).cssVar}, var(--rg-other))`)
+      .style("color", (d) => `var(${styleFor(d.type).cssVar}, var(--rg-other))`);
+    const withInitials = initialsSet(this.#nodes, (n) => n.r);
+    nodeSel.filter((d) => withInitials.has(d.id))
+      .append("text").attr("class", "ini").attr("aria-hidden", "true")
+      .style("font-size", (d) => `${(d.r * (initials(d.label).length > 1 ? 0.74 : 0.9)).toFixed(1)}px`)
+      .text((d) => initials(d.label));
 
     // Labels: people and venues by importance; papers appear on focus.
     const ranked = this.#nodes.filter((n) => n.type !== "paper")

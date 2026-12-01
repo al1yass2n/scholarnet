@@ -21,9 +21,9 @@ type N = SimulationNodeDatum & { id: string; type: string; year?: number; degree
 
 export function nodeRadius(type: string, degree: number): number {
   switch (type) {
-    case "paper": return 4.5;
+    case "paper": return 5;
     // Capped, so one very prolific author or venue doesn't swallow the picture.
-    case "author": return 3.5 + Math.sqrt(Math.min(degree, 60)) * 2.2;
+    case "author": return 4 + Math.sqrt(Math.min(degree, 40)) * 2.7;
     case "conference":
     case "journal": return 5 + Math.sqrt(Math.min(degree, 60)) * 2.4;
     default: return 5;

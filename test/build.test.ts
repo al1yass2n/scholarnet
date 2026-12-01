@@ -229,3 +229,19 @@ test("share card is 1200x630 and credits scholarnet", async () => {
   assert.ok(svg.includes("scholarnet"));
   assert.ok(/<svg x="450" y="40"/.test(svg));
 });
+
+test("node shapes: initials on the most connected people, outlined informal papers", async () => {
+  const { initials, isInformal, shapePath } = await import("../src/core/style.js");
+  assert.equal(initials("Sofía García"), "SG");
+  assert.equal(initials("Doe, Jane".split(", ").reverse().join(" ")), "JD");
+  assert.equal(initials("Plato"), "P");
+  assert.equal(initials("—"), "");
+  assert.ok(isInformal({ preprint: true }) && isInformal({ form: "abstract" }) && !isInformal({ entryType: "article" }));
+  for (const t of ["author", "paper", "conference", "journal", "topic"]) assert.match(shapePath(t, 10), /^M/);
+  const { readFileSync } = await import("node:fs");
+  const { buildFromBibtex } = await import("../src/core/pipeline.js");
+  const { renderSvg } = await import("../src/core/svg.js");
+  const { full } = buildFromBibtex([{ name: "sample.bib", text: readFileSync("examples/sample.bib", "utf8") }], { config: { self: "Doe, Jane" } });
+  const svg = renderSvg(full);
+  assert.match(svg, />JD<\/text>/);
+});

@@ -1,7 +1,7 @@
 /** Render a laid-out graph as a static, self-contained SVG (homepages, slides, CVs, print). */
 import { nodeRadius, placeLabels, axisTicks } from "./layout.js";
 import type { Graph } from "./schema.js";
-import { PALETTES, shapePath, type PaletteColors } from "./style.js";
+import { PALETTES, initials, initialsSet, isInformal, shapePath, type PaletteColors } from "./style.js";
 
 export interface SvgOptions {
   theme?: "light" | "dark";
@@ -20,6 +20,8 @@ export interface SvgOptions {
   /** Label font size in graph units (default 12). */
   labelSize?: number;
 }
+
+const FONT = `system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
 
 export function renderSvg(graph: Graph, opts: SvgOptions = {}): string {
   const theme = opts.theme ?? "light";
@@ -66,12 +68,19 @@ export function renderSvg(graph: Graph, opts: SvgOptions = {}): string {
   })), fs);
 
   const order = (t: string) => (t === "paper" ? 0 : 1);
+  const withInitials = initialsSet(nodes, (n) => nodeRadius(n.type, degree.get(n.id) ?? 0));
   const nodeSvg = [...nodes].sort((a, b) => order(a.type) - order(b.type)).map((n) => {
     const r = nodeRadius(n.type, degree.get(n.id) ?? 0);
     const self = graph.meta.self === n.id
       ? `<circle r="${r * 3.2}" fill="url(#rg-halo)"/><circle r="${r + 4}" fill="none" stroke="${pal.self}" stroke-width="2"/>`
       : n.attrs.member === true ? `<circle r="${r + 4}" fill="none" stroke="${pal.self}" stroke-width="2"/>` : "";
-    return `<g transform="translate(${n.x},${n.y})"><title>${esc(n.label)}</title>${self}<path d="${shapePath(n.type, r)}" fill="${color(n.type)}" stroke="${surface}" stroke-width="1.5"/></g>`;
+    const c = color(n.type);
+    const shape = n.type === "paper" && isInformal(n.attrs)
+      ? `<path d="${shapePath(n.type, r)}" fill="${surface}" stroke="${c}" stroke-width="1.6"/>`
+      : `<path d="${shapePath(n.type, r)}" fill="${c}" stroke="${surface}" stroke-width="1.5"/>`;
+    const ini = withInitials.has(n.id) ? initials(n.label) : "";
+    const iniSvg = ini ? `<text y="${(r * 0.03).toFixed(2)}" font-size="${(r * (ini.length > 1 ? 0.74 : 0.9)).toFixed(1)}" font-family="${FONT}" font-weight="650" fill="${surface}" text-anchor="middle" dominant-baseline="central" stroke="none">${esc(ini)}</text>` : "";
+    return `<g transform="translate(${n.x},${n.y})"><title>${esc(n.label)}</title>${self}${shape}${iniSvg}</g>`;
   }).join("");
 
   const labelSvg = nodes.filter((n) => labelled.has(n.id)).map((n) => {
@@ -90,7 +99,7 @@ export function renderSvg(graph: Graph, opts: SvgOptions = {}): string {
   }
 
   const title = graph.meta.title ?? "Research network";
-  const font = `system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
+  const font = FONT;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${W} ${H}" width="${W}" height="${H}" role="img" aria-labelledby="rg-title rg-desc">
 <title id="rg-title">${esc(title)}</title>
 <desc id="rg-desc">${esc(summary(graph))}</desc>
@@ -162,7 +171,7 @@ export function renderShareCard(graph: Graph, opts: SvgOptions = {}): string {
     [String(people), graph.meta.self ? "collaborators" : "people"],
     [String(venues), "venues"],
   ];
-  const font = `system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
+  const font = FONT;
   const serif = `'Iowan Old Style', Charter, Palatino, Georgia, serif`;
   const titleSvg = lines.map((l, i) => `<text x="64" y="${120 + i * 54}" font-family="${serif}" font-size="46" font-weight="600" fill="${ink}">${esc(l)}</text>`).join("");
   const top = 120 + lines.length * 54 + 30;
