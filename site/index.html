@@ -17,8 +17,7 @@
   <div class="wrap">
     <a class="brand" href="./"><svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><path d="M9 22L16 9l7 13z" stroke="currentColor" stroke-opacity=".4" stroke-width="2" fill="none"/><circle cx="16" cy="9" r="5" fill="#257de0"/><circle cx="9" cy="22" r="5" fill="#f47230"/><circle cx="23" cy="22" r="5" fill="#00b894"/></svg>scholarnet</a>
     <nav aria-label="Main">
-      <a href="#features" class="hide-sm">Features</a>
-      <a href="examples.html">Examples</a>
+            <a href="examples.html">Examples</a>
       <a href="make.html">Make yours</a>
       <a href="https://github.com/al1yass2n/scholarnet#readme" class="hide-sm">Docs</a>
       <a href="https://github.com/al1yass2n/scholarnet">GitHub</a>
@@ -28,177 +27,48 @@
 
 <main>
 <section class="hero">
-  <div class="wrap">
-    <p class="eyebrow">Open source · No account · No tracking</p>
-    <h1>Your publications,<br>as a research network.</h1>
-    <p class="lede">scholarnet turns a BibTeX file into an interactive map of your coauthors, papers, conferences and journals. Drop it into any academic homepage with two lines of HTML.</p>
-    <div class="btns">
-      <a class="btn primary" href="make.html">Try it with your .bib file →</a>
-      <a class="btn" href="#embed">Add it to your site</a>
-    </div>
+  <div class="wrap center">
+    <h1>Your BibTeX,<br>as a research network.</h1>
+    <p class="lede">Interactive, embeddable, open source.</p>
+    <div class="btns"><a class="btn primary" href="make.html">Make yours →</a><a class="btn" href="https://github.com/al1yass2n/scholarnet">GitHub</a></div>
     <div class="stage">
-      <research-graph src="data/sample/graph.home.json" view="compact" full-view-href="#explore" aria-label="Sample research network"></research-graph>
+      <research-graph src="data/sample/graph.home.json" view="compact" full-view-href="examples.html#homepage" aria-label="Sample research network (fictional)"></research-graph>
     </div>
-    <p class="muted" style="font-size:14px;margin-top:10px">The graph above is live, built from <a href="assets/sample.bib">a sample .bib file</a>. Every person and paper in it is fictional.</p>
+    <p class="muted small">Live sample · fictional data</p>
   </div>
 </section>
 
-<section id="how">
+<section class="tight">
   <div class="wrap">
-    <p class="eyebrow">How it works</p>
-    <h2>Three steps, all from data you already have.</h2>
-    <div class="steps">
-      <div class="card step"><h3>Export your BibTeX</h3><p>From Google Scholar, Zotero, Overleaf or DBLP. One file or several.</p></div>
-      <div class="card step"><h3>Check and build</h3><p><code>scholarnet check</code> lists anything missing. <code>scholarnet refs.bib</code> builds the graph. Or do it in the browser.</p></div>
-      <div class="card step"><h3>Embed it</h3><p>Copy two files to your site and add one tag. Works with Hugo, Jekyll, WordPress or plain HTML.</p></div>
-    </div>
+    <ul class="feats">
+      <li><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search, filter, click</span></li>
+      <li><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg><span>Themes and dark mode</span></li>
+      <li><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-4-4 4 4 4-4M5 20h14"/></svg><span>PNG, SVG, share image</span></li>
+      <li><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M3 19c.8-3 2.8-4.5 5-4.5s4.2 1.5 5 4.5m-2-4.3c1.4-.6 3.6-.6 5 0 1.5.7 2.6 2.1 3 4.3"/></svg><span>Lab and group graphs</span></li>
+      <li><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg><span>Checks your BibTeX</span></li>
+      <li><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>Nothing is guessed or uploaded</span></li>
+    </ul>
   </div>
 </section>
 
-<section id="explore">
-  <div class="wrap">
-    <div class="intro">
-      <p class="eyebrow">Explore</p>
-      <h2>A full view that people actually use.</h2>
-      <div><p>Click any node for its details. Papers open by DOI or URL and can copy their BibTeX. Authors show their Scholar, ORCID or DBLP pages when you have listed them.</p>
-      <ul>
-        <li><strong>Search and browse</strong> in a side list that works fully with the keyboard.</li>
-        <li><strong>Filter by year</strong> with the slider, or press play to watch the network grow.</li>
-        <li><strong>Download</strong> a PNG or SVG of exactly what is on screen.</li>
-      </ul></div>
-    </div>
-    <research-graph src="data/sample/graph.json" style="--rg-height:640px" aria-label="Full sample research network"></research-graph>
-  </div>
-</section>
-
-<section id="features">
-  <div class="wrap">
-    <p class="eyebrow">Features</p>
-    <h2>Careful with your data. Flexible on your site.</h2>
-    <div class="grid3">
-      <div class="card feature"><h3>Never guesses</h3><p>Names are normalised, and “A. Smith” vs “Anna Smith” is flagged for you to decide. Nothing is invented: every node comes from your file.</p></div>
-      <div class="card feature"><h3>Curated homepage graph</h3><p>A compact graph of your closest collaborators and venues for the top of your page, linking to the full view.</p></div>
-      <div class="card feature"><h3>Accessible</h3><p>Keyboard navigation, screen-reader labels, reduced-motion support and a searchable list alongside the picture.</p></div>
-      <div class="card feature"><h3>Themes and dark mode</h3><p>Four palettes, light and dark, or your own colours through CSS variables.</p></div>
-      <div class="card feature"><h3>Labs and groups</h3><p>Combine several members' .bib files. Shared papers are merged and members get a ring.</p></div>
-      <div class="card feature"><h3>Static and private</h3><p>Plain JSON and one script file. No server, no tracking, and the browser maker never uploads your file.</p></div>
-    </div>
-  </div>
-</section>
-
-<section id="style">
-  <div class="wrap split flip">
-    <div>
-      <p class="eyebrow">Make it yours</p>
-      <h2>Match your site's look.</h2>
-      <p>Pick a palette and a theme with one attribute each. Dark mode follows the visitor's system unless you set it.</p>
-      <pre><code>&lt;research-graph src="graph.json"
-  palette="forest" theme="dark"&gt;&lt;/research-graph&gt;</code></pre>
-    </div>
-    <div>
-      <div class="controls">
-        <div class="seg" role="group" aria-label="Palette" data-attr="palette">
-          <button type="button" data-v="" aria-pressed="true">Default</button><button type="button" data-v="sunset" aria-pressed="false">Sunset</button><button type="button" data-v="forest" aria-pressed="false">Forest</button><button type="button" data-v="mono" aria-pressed="false">Mono</button>
-        </div>
-        <div class="seg" role="group" aria-label="Theme" data-attr="theme">
-          <button type="button" data-v="light" aria-pressed="true">Light</button><button type="button" data-v="dark" aria-pressed="false">Dark</button>
-        </div>
-      </div>
-      <research-graph id="styled" src="data/sample/graph.home.json" view="compact" theme="light" credit="none" aria-label="Palette preview"></research-graph>
-    </div>
-  </div>
-</section>
-
-<section id="check">
-  <div class="wrap split">
-    <div>
-      <p class="eyebrow">Clean data</p>
-      <h2>Messy BibTeX? It tells you what to fix.</h2>
-      <p><code>scholarnet check</code> finds missing links, duplicate entries, abbreviated names and broken syntax, with the line number and a suggested fix.</p>
-      <p>Add <code>--fix</code> to type in missing DOIs or venues one by one, or skip them. Missing data never stops the build: it is listed in <code>review.md</code>, and <code>--strict</code> turns gaps into a failing exit code for CI.</p>
-      <p><a href="examples.html#messy">See the messy example →</a></p>
-    </div>
-<pre class="term" aria-label="Example check output"><span class="c">$ scholarnet check refs.bib</span>
-refs.bib:12  <span class="w">warning</span>  corp2020dup has the same DOI
-             as corp2020; only one was kept.
-refs.bib:27  <span class="t">tip</span>      blogpost: initials only "Smith, A."
-refs.bib:62  <span class="e">error</span>    notitle: has no title
-refs.bib:81  <span class="e">error</span>    could not be read: unterminated
-             braced value
-refs.bib     <span class="w">warning</span>  "Anna Smith" and "A. Smith" could
-             be the same person. Kept separate.
-
-2 errors, 8 warnings, 5 tips in 11 entries.
-<span class="ok">7 missing values can be typed in with --fix</span></pre>
-  </div>
-</section>
-
-<section id="lab">
-  <div class="wrap">
-    <div class="intro">
-      <p class="eyebrow">Labs and groups</p>
-      <h2>One network for the whole lab.</h2>
-      <div><p>Pass each member's file and mark the members. Papers that appear in several files are shown once.</p>
-      <pre><code>scholarnet jane.bib chidi.bib yui.bib \
-  --member "Doe, Jane" --member "Okafor, Chidi" \
-  --member "Tanaka, Yui" --title "Example Lab"</code></pre></div>
-    </div>
-    <research-graph src="data/lab/graph.json" style="--rg-height:560px" aria-label="Fictional lab network"></research-graph>
-  </div>
-</section>
-
-<section id="share">
-  <div class="wrap split">
-    <div>
-      <p class="eyebrow">Share</p>
-      <h2>A ready-made image for X and LinkedIn.</h2>
-      <p>One click on the download button gives a 1200×630 card with your network and counts, sized for social previews. The browser maker offers the same.</p>
-    </div>
-    <img class="share" src="data/sample/share.svg" width="1200" height="630" alt="Share image: the sample network with counts of papers, coauthors and venues">
-  </div>
-</section>
-
-<section id="embed">
-  <div class="wrap split">
-    <div>
-      <p class="eyebrow">Embed</p>
-      <h2>Two lines on any site.</h2>
-      <p>Build once, copy <code>research-graph.js</code> and <code>graph.json</code> next to your page, and add the tag. Step-by-step guides cover Hugo and Wowchemy, Jekyll and al-folio, and WordPress.</p>
-      <p><a href="https://github.com/al1yass2n/scholarnet/blob/main/docs/embedding.md">Read the embedding guide →</a></p>
-    </div>
-    <div class="tabs">
-      <div role="tablist" aria-label="Embed snippet">
-        <button role="tab" type="button" aria-selected="true" aria-controls="t-html" id="tab-html">HTML</button>
-        <button role="tab" type="button" aria-selected="false" aria-controls="t-hugo" id="tab-hugo" tabindex="-1">Hugo</button>
-        <button role="tab" type="button" aria-selected="false" aria-controls="t-jekyll" id="tab-jekyll" tabindex="-1">Jekyll</button>
-        <button role="tab" type="button" aria-selected="false" aria-controls="t-cli" id="tab-cli" tabindex="-1">Build</button>
-      </div>
-<pre role="tabpanel" id="t-html" aria-labelledby="tab-html"><code>&lt;script type="module" src="research-graph.js"&gt;&lt;/script&gt;
+<section class="tight">
+  <div class="wrap center">
+    <h2>Two lines on any site</h2>
+<pre class="snippet"><code>&lt;script type="module" src="research-graph.js"&gt;&lt;/script&gt;
 &lt;research-graph src="graph.json"&gt;&lt;/research-graph&gt;</code></pre>
-<pre role="tabpanel" id="t-hugo" aria-labelledby="tab-hugo" hidden><code>&lt;!-- any page, with the shortcode from
-     examples/embeds/hugo --&gt;
-{{&lt; research-graph src="scholarnet/graph.home.json"
-    view="compact" full="network/" &gt;}}</code></pre>
-<pre role="tabpanel" id="t-jekyll" aria-labelledby="tab-jekyll" hidden><code>&lt;!-- any page, with the include from
-     examples/embeds/jekyll --&gt;
-{% include research-graph.html
-   src="/assets/scholarnet/graph.home.json"
-   view="compact" full="/network/" %}</code></pre>
-<pre role="tabpanel" id="t-cli" aria-labelledby="tab-cli" hidden><code><span class="c"># Node 18 or newer</span>
-git clone https://github.com/al1yass2n/scholarnet
-cd scholarnet &amp;&amp; npm install &amp;&amp; npm run build
-node dist/cli.js refs.bib --self "Doe, Jane" -o graph
-<span class="c"># graph/ holds graph.json, graph.home.json,
-# research-graph.js, index.html and review.md</span></code></pre>
-    </div>
+    <p class="muted small"><a href="https://github.com/al1yass2n/scholarnet#quick-start">Install</a> · <a href="https://github.com/al1yass2n/scholarnet/blob/main/docs/embedding.md">Hugo, Jekyll, WordPress</a> · <a href="https://github.com/al1yass2n/scholarnet/blob/main/docs/guide.md">Guide</a></p>
   </div>
 </section>
 
-<section class="cta">
+<section class="tight">
   <div class="wrap">
-    <h2>See yours in a minute.</h2>
-    <p class="lede" style="margin:14px auto 0">Drop your .bib file into the maker. It runs entirely in your browser, and nothing is uploaded.</p>
-    <div class="btns"><a class="btn primary" href="make.html">Open the maker →</a><a class="btn" href="examples.html">More examples</a></div>
+    <h2 class="center">Examples</h2>
+    <div class="strip">
+      <a class="ex" href="examples.html#homepage"><img src="data/sample/home.svg" alt="" loading="lazy"><span>Personal homepage</span></a>
+      <a class="ex" href="examples.html#lab"><img src="data/lab/home.svg" alt="" loading="lazy"><span>Lab of three</span></a>
+      <a class="ex" href="examples.html#large"><img src="data/large/home.svg" alt="" loading="lazy"><span>250 papers</span></a>
+      <a class="ex" href="examples.html#messy"><img src="data/messy/home.svg" alt="" loading="lazy"><span>Messy BibTeX</span></a>
+    </div>
   </div>
 </section>
 </main>
@@ -213,24 +83,5 @@ node dist/cli.js refs.bib --self "Doe, Jane" -o graph
   </div>
 </footer>
 
-<script>
-  // palette / theme switcher
-  const styled = document.getElementById("styled");
-  for (const group of document.querySelectorAll(".seg[data-attr]")) {
-    group.addEventListener("click", (e) => {
-      const b = e.target.closest("button"); if (!b) return;
-      for (const x of group.querySelectorAll("button")) x.setAttribute("aria-pressed", String(x === b));
-      const attr = group.dataset.attr;
-      if (b.dataset.v) styled.setAttribute(attr, b.dataset.v); else styled.removeAttribute(attr);
-    });
-  }
-  // tabs
-  for (const list of document.querySelectorAll('[role="tablist"]')) {
-    const tabs = [...list.querySelectorAll('[role="tab"]')];
-    const show = (t) => { for (const x of tabs) { const on = x === t; x.setAttribute("aria-selected", String(on)); x.tabIndex = on ? 0 : -1; document.getElementById(x.getAttribute("aria-controls")).hidden = !on; } t.focus(); };
-    list.addEventListener("click", (e) => { const t = e.target.closest('[role="tab"]'); if (t) show(t); });
-    list.addEventListener("keydown", (e) => { const i = tabs.indexOf(document.activeElement); if (e.key === "ArrowRight") show(tabs[(i + 1) % tabs.length]); if (e.key === "ArrowLeft") show(tabs[(i - 1 + tabs.length) % tabs.length]); });
-  }
-</script>
 </body>
 </html>
