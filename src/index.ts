@@ -4,7 +4,7 @@ export { buildGraph, type BuildResult, type ReviewItem, type MergeNote } from ".
 export { parseAliasConfig, type AliasConfig } from "./core/config.js";
 export { curate, type CurateOptions } from "./core/curate.js";
 export { layoutGraph } from "./core/layout.js";
-export { renderSvg } from "./core/svg.js";
+export { renderSvg, renderShareCard } from "./core/svg.js";
 export { renderReview } from "./core/review.js";
 export { renderStandaloneHtml } from "./core/html.js";
 export { latexToUnicode } from "./core/latex.js";

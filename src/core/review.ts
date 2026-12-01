@@ -23,7 +23,7 @@ export function renderReview(result: BuildResult, parse: BibParseResult, source 
   const { graph, review, merges } = result;
   const count = (t: string) => graph.nodes.filter((n) => n.type === t).length;
   const lines: string[] = [];
-  lines.push(`# bib2graph review: ${source}`, "");
+  lines.push(`# scholarnet review: ${source}`, "");
   lines.push(
     `Built ${count("paper")} papers, ${count("author")} authors, ${count("conference")} conferences and ${count("journal")} journals ` +
     `with ${graph.edges.length} links.`, "",

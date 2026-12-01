@@ -1,9 +1,9 @@
 node_modules/
 dist/
-demo/out/
-bib2graph-out/
+scholarnet-out/
 *.log
 .DS_Store
-demo/large/
-demo/lab/
-demo/make/
+site/data/
+site/assets/research-graph.js
+site/assets/maker.js
+site/assets/sample.bib

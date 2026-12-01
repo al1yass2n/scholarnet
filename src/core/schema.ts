@@ -1,5 +1,5 @@
 /**
- * The bib2graph graph format.
+ * The scholarnet graph format.
  *
  * Nodes and edges are generic and typed, so new kinds of things (topics,
  * projects, students, institutions, courses, service roles...) can be added
@@ -7,7 +7,7 @@
  * types they do not know about.
  */
 
-export const SCHEMA_VERSION = "bib2graph/1";
+export const SCHEMA_VERSION = "scholarnet/1";
 
 /** Node types produced from BibTeX today. Others are allowed. */
 export type CoreNodeType = "author" | "paper" | "conference" | "journal";

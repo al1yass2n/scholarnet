@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** bib2graph command line interface. */
+/** scholarnet command line interface. */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,17 +12,17 @@ import { renderStandaloneHtml } from "./core/html.js";
 import { renderSvg } from "./core/svg.js";
 import { PALETTES } from "./core/style.js";
 
-const HELP = `bib2graph: turn a BibTeX file into an interactive research network.
+const HELP = `scholarnet: turn a BibTeX file into an interactive research network.
 
 Usage
-  bib2graph <file.bib> [options]      build the graph
-  bib2graph a.bib b.bib c.bib [opts]  lab or group graph from several files
+  scholarnet <file.bib> [options]      build the graph
+  scholarnet a.bib b.bib c.bib [opts]  lab or group graph from several files
                                       (a paper found in several files is kept once)
-  bib2graph check <file.bib> [--fix]  list entries that break the recommended
+  scholarnet check <file.bib> [--fix]  list entries that break the recommended
                                       format, with a fix for each; --fix asks
                                       you for missing values and adds them
 
-Output (in --out, default ./bib2graph-out)
+Output (in --out, default ./scholarnet-out)
   graph.json         full graph (authors, papers, conferences, journals)
   graph.home.json    curated graph for a homepage
   home.svg           static picture of the curated graph
@@ -84,7 +84,7 @@ async function main(argv: string[]): Promise<number> {
   const bibPath = bibPaths[0];
   const many = bibPaths.length > 1;
   const readAll = () => combineSources(bibPaths.map((p) => ({ name: basename(p), text: readFileSync(p, "utf8") })));
-  const outDir = resolve(values.out ?? "bib2graph-out");
+  const outDir = resolve(values.out ?? "scholarnet-out");
 
   // Aliases
   let config: AliasConfig = {};
@@ -168,7 +168,7 @@ async function main(argv: string[]): Promise<number> {
   log(`Graph: ${c("paper")} papers, ${c("author")} authors, ${c("conference")} conferences, ${c("journal")} journals, ${full.edges.length} links.`);
   log(`Homepage: ${home.meta.selection}.`);
   const missing = gaps(checked).length;
-  if (missing) log(`${missing} gap${missing === 1 ? "" : "s"} in the data (shown as they are, nothing filled in). Run \`bib2graph check ${bibPaths.map((p) => basename(p)).join(" ")}\` for fixes.`);
+  if (missing) log(`${missing} gap${missing === 1 ? "" : "s"} in the data (shown as they are, nothing filled in). Run \`scholarnet check ${bibPaths.map((p) => basename(p)).join(" ")}\` for fixes.`);
   log(pending ? `${pending} name${pending === 1 ? "" : "s"} need${pending === 1 ? "s" : ""} review: see ${join(outDir, "review.md")}` : "No ambiguous names.");
   log(`Wrote ${outDir}/`);
   return values.strict && (pending || missing) ? 2 : 0;
@@ -206,13 +206,13 @@ async function fillGaps(bibPath: string, issues: CheckIssue[]): Promise<boolean>
 
 function renderGaps(issues: CheckIssue[], source: string): string {
   if (!issues.length) return "";
-  const out = ["", "## Missing or malformed data", "", `Shown as they are; nothing was filled in. Run \`bib2graph check ${source} --fix\` to type in missing values.`, ""];
+  const out = ["", "## Missing or malformed data", "", `Shown as they are; nothing was filled in. Run \`scholarnet check ${source} --fix\` to type in missing values.`, ""];
   for (const i of issues) out.push(`- ${i.line ? `line ${i.line}, ` : ""}${i.key ? `\`${i.key}\` ` : ""}${i.message}. Fix: ${i.fix.replace(/\s{2,}/g, " ")}`);
   return out.join("\n") + "\n";
 }
 
 function fail(msg: string): number {
-  process.stderr.write(`bib2graph: ${msg}\n`);
+  process.stderr.write(`scholarnet: ${msg}\n`);
   return 1;
 }
 

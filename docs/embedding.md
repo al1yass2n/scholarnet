@@ -1,6 +1,6 @@
 # Embedding guides
 
-Every setup needs the same three files, which you get from the [online maker](https://al1yass2n.github.io/scholarnet/make.html) or from the command line (`bib2graph refs.bib -o out`):
+Every setup needs the same three files, which you get from the [online maker](https://al1yass2n.github.io/scholarnet/make.html) or from the command line (`scholarnet refs.bib -o out`):
 
 | File | What it is |
 |---|---|
@@ -23,7 +23,7 @@ A good pattern is a compact graph on your homepage that links to a page with the
 
 If your site can't host extra files, download the single HTML page from the maker instead and show it in an iframe (see WordPress below).
 
-**Updating.** When you add papers, rebuild the files and replace them. The command line can write straight into your site, for example `bib2graph refs.bib -o static/scholarnet`.
+**Updating.** When you add papers, rebuild the files and replace them. The command line can write straight into your site, for example `scholarnet refs.bib -o static/scholarnet`.
 
 ## Hugo, including Wowchemy and Hugo Blox
 
@@ -39,7 +39,7 @@ If your site can't host extra files, download the single HTML page from the make
 
 In Wowchemy and Hugo Blox you can add a graph to the homepage with a Markdown block whose content is the shortcode.
 
-If your bibliography is already in the site (for example a `publications.bib`), build from it directly: `bib2graph assets/publications.bib -o static/scholarnet`.
+If your bibliography is already in the site (for example a `publications.bib`), build from it directly: `scholarnet assets/publications.bib -o static/scholarnet`.
 
 ## Jekyll, including al-folio
 
@@ -56,7 +56,7 @@ If your bibliography is already in the site (for example a `publications.bib`), 
 al-folio keeps your publications in `_bibliography/papers.bib`, so you can build from that file:
 
 ```
-bib2graph _bibliography/papers.bib --self "Lastname, Firstname" -o assets/scholarnet
+scholarnet _bibliography/papers.bib --self "Lastname, Firstname" -o assets/scholarnet
 ```
 
 ## WordPress

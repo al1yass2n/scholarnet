@@ -1,5 +1,5 @@
 {
-  "name": "bib2graph",
+  "name": "scholarnet",
   "version": "0.1.0",
   "description": "Turn a BibTeX file into an interactive, embeddable research network: authors, papers, conferences and journals.",
   "type": "module",
@@ -21,7 +21,7 @@
     "publications"
   ],
   "bin": {
-    "bib2graph": "dist/cli.js"
+    "scholarnet": "dist/cli.js"
   },
   "main": "dist/index.js",
   "exports": {
@@ -41,7 +41,7 @@
     "build": "node build.mjs",
     "typecheck": "tsc -p .",
     "test": "tsx --test test/*.test.ts",
-    "demo": "npm run build && node scripts/demo.mjs",
+    "site": "npm run build && node scripts/build-site.mjs",
     "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {

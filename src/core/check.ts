@@ -1,5 +1,5 @@
 /**
- * `bib2graph check`: a spell-checker for BibTeX. Lists entries that break the
+ * `scholarnet check`: a spell-checker for BibTeX. Lists entries that break the
  * recommended format, each with a concrete fix. Nothing here invents data:
  * values only ever come from the user (see insertFields).
  */
@@ -179,7 +179,7 @@ export function renderCheck(r: CheckResult, file: string): string {
   else {
     lines.push("", `${error} error${error === 1 ? "" : "s"}, ${warning} warning${warning === 1 ? "" : "s"}, ${tip} tip${tip === 1 ? "" : "s"} in ${r.entries} entries.`);
     const fillable = r.issues.filter((i) => i.ask).length;
-    if (fillable) lines.push(`${fillable} missing value${fillable === 1 ? "" : "s"} can be typed in with:  bib2graph check ${file} --fix`);
+    if (fillable) lines.push(`${fillable} missing value${fillable === 1 ? "" : "s"} can be typed in with:  scholarnet check ${file} --fix`);
   }
   return lines.join("\n") + "\n";
 }

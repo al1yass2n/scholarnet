@@ -1,5 +1,5 @@
 /**
- * <research-graph>: an embeddable, framework-free view of a bib2graph graph.
+ * <research-graph>: an embeddable, framework-free view of a scholarnet graph.
  *
  *   <script type="module" src="research-graph.js"></script>
  *   <research-graph src="graph.json"></research-graph>
@@ -12,6 +12,12 @@
  *   header          "none" hides the title and summary line in the full view
  *   labels          how many of the most connected people and venues to label
  *   full-view-href  compact view only: link to the page with the full graph
+ *   palette         "default", "sunset", "forest" or "mono"
+ *   transparent     no background, so the host page shows through
+ *   list            "closed" starts with the side list hidden (a visitor's own choice is remembered)
+ *   layout          "network" (default) or "timeline" (papers placed by year)
+ *   axis            "none" hides the year axis in the timeline layout
+ *   credit          "none" hides the small "Made with scholarnet" link
  *
  * Clicking a node (or choosing it in the list) opens a card with its details,
  * connections and outbound link. The list is the keyboard-accessible way in.
@@ -26,7 +32,6 @@ import { arc, renderShareCard, renderSvg, summary } from "../core/svg.js";
 interface ViewNode extends GraphNode {
   x: number;
   y: number;
-  /** Timeline position, kept so the layout can be switched back. */
   /** Force-layout position, kept so the layout can be switched back. */
   nx: number;
   ny: number;
@@ -197,6 +202,7 @@ svg.narrow:not(.focus) .labels text.always:not(.key) { opacity: 0; }
 .caption a:hover, .caption button:hover { text-decoration-color: currentColor; }
 .hint { position: absolute; right: 16px; bottom: 16px; font-size: 12px; color: var(--rg-ink-2); z-index: 1; pointer-events: none; }
 :host(:not([view="compact"])) .hint { display: none; }
+@media (max-width: 560px) { .hint { display: none; } }
 .credit { position: absolute; left: 16px; bottom: 12px; z-index: 2; font-size: 12px; color: var(--rg-ink-2); text-decoration: none;
   padding: 3px 9px; border-radius: 999px; border: 1px solid var(--rg-line); background: color-mix(in srgb, var(--rg-surface) 85%, transparent);
   backdrop-filter: blur(6px); transition: color 150ms, border-color 150ms; }
@@ -305,6 +311,7 @@ li[role="option"][aria-selected="true"] { background: color-mix(in srgb, var(--r
   :host([view="compact"]) .stage { grid-row: 1 / span 3; }
   .side { grid-column: 1; grid-row: 4; border-left: 0; border-top: 1px solid var(--rg-line); max-height: 420px; }
   .tools { flex-direction: row; }
+  .credit { left: auto; right: 12px; bottom: auto; top: 10px; }
   .side-tab { display: none; }
   .rg.list-closed .side { display: flex; }
 }
@@ -409,7 +416,7 @@ export class ResearchGraph extends HTMLElement {
   }
 
   #setGraph(g: Graph) {
-    if (!g || !Array.isArray(g.nodes) || !Array.isArray(g.edges)) throw new Error("Not a bib2graph graph");
+    if (!g || !Array.isArray(g.nodes) || !Array.isArray(g.edges)) throw new Error("Not a scholarnet graph");
     const laid = g.nodes.every((n) => typeof n.x === "number" && typeof n.y === "number") ? g : layoutGraph(g);
     const degree = new Map<string, number>();
     for (const e of laid.edges) {
@@ -1115,25 +1122,13 @@ export class ResearchGraph extends HTMLElement {
 
   /** The visible graph as a standalone SVG, in the colours on screen right now. */
   toSVG(): string {
-    const g = this.#graph;
+    const g = this.#visibleGraph();
     if (!g) return "";
-    const cs = getComputedStyle(this);
-    const v = (k: string) => cs.getPropertyValue(k).trim() || undefined;
-    const sub: Graph = {
-      ...g,
-      meta: this.#layout === "timeline" ? g.meta : { ...g.meta, axis: undefined },
-      nodes: g.nodes.filter((n) => this.#vis.has(n.id)).map((n) => ({ ...n, x: this.#byId.get(n.id)!.x, y: this.#byId.get(n.id)!.y })),
-      edges: g.edges.filter((e) => this.#vis.has(e.source) && this.#vis.has(e.target)),
-    };
-    return renderSvg(sub, {
-      theme: this.#isDark ? "dark" : "light",
+    return renderSvg(g, {
+      ...this.#svgOptions(),
       background: !this.hasAttribute("transparent"),
       title: true,
       axis: this.getAttribute("axis") !== "none" && this.#layout === "timeline",
-      colors: {
-        author: v("--rg-author"), paper: v("--rg-paper"), conference: v("--rg-conference"), journal: v("--rg-journal"),
-        self: v("--rg-self"), ink: v("--rg-ink"), surface: v("--rg-surface"),
-      },
     });
   }
 

@@ -1,5 +1,5 @@
 /**
- * The in-browser maker behind demo/make.html: drop .bib files, get a graph,
+ * The in-browser maker behind site/make.html: drop .bib files, get a graph,
  * downloads and an embed snippet. Everything runs locally; nothing is uploaded.
  */
 import "./research-graph.js";

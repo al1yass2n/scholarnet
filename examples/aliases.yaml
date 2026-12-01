@@ -1,5 +1,5 @@
-# bib2graph aliases file: your hand-edited source of truth for names.
-# Run `bib2graph examples/sample.bib --aliases examples/aliases.yaml` and read
+# scholarnet aliases file: your hand-edited source of truth for names.
+# Run `scholarnet examples/sample.bib --aliases examples/aliases.yaml` and read
 # out/review.md for suggestions to paste here.
 
 title: "Jane Doe — Research network (sample)"
