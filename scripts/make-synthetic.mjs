@@ -17,7 +17,7 @@ const people = Array.from({ length: 72 }, (_, i) => `${LAST[i % LAST.length]}${i
 const SELF = "Rivera, Sam";
 const CONF = ["Symposium on Synthetic Graphs (SSG)", "Workshop on Imaginary Networks (WIN)", "Conference on Placeholder Systems (CPS)", "International Meeting on Example Data (IMED)", "Fictional Learning Conference (FLC)", "Symposium on Mock Analytics (SMA)", "Workshop on Test Fixtures (WTF)", "Conference on Invented Methods (CIM)", "Pretend Computing Forum (PCF)", "Sample Science Summit (SSS)", "Dummy Data Days (DDD)", "Workshop on Stand-in Structures (WSS)"];
 const JOUR = ["Journal of Synthetic Results", "Transactions on Imaginary Systems", "Annals of Example Science", "Mock Review Letters", "Placeholder Quarterly", "International Journal of Fixtures", "Fictional Methods Review"];
-const TOPIC = ["graph sampling", "temporal networks", "backbone extraction", "community detection", "link prediction", "network embedding", "diffusion models", "anomaly detection", "multilayer networks", "robustness", "visual analytics", "streaming graphs"];
+const TOPIC = ["graph sampling", "temporal networks", "graph compression", "community detection", "link prediction", "network embedding", "diffusion models", "anomaly detection", "multilayer networks", "robustness", "visual analytics", "streaming graphs"];
 const WORD = ["Scalable", "Robust", "Fast", "Interpretable", "Adaptive", "Incremental", "Parameter-free", "Hierarchical", "Probabilistic", "Spectral"];
 const KIND = ["Approach to", "Framework for", "Study of", "Benchmark for", "Revisiting", "Toward Better"];
 
@@ -39,11 +39,13 @@ for (let year = 2001; year <= 2025; year++) {
     authors.splice(Math.floor(rand() * (authors.length + 1)), 0, SELF);
     const journal = rand() < 0.3;
     const venue = journal ? pick(JOUR) : CONF[(Math.floor(t / 4) * 2 + Math.floor(rand() * 5)) % CONF.length];
-    const title = `${pick(WORD)} ${pick(KIND)} ${topic(pick(TOPIC))}` + ` (${++n})`;
+    const subject = pick(TOPIC);
+    const title = `${pick(WORD)} ${pick(KIND)} ${topic(subject)}` + ` (${++n})`;
     out += `
 @${journal ? "article" : "inproceedings"}{synthetic${year}_${i},
   author = {${authors.join(" and ")}},
   title = {${title}},
+  keywords = {${topic(subject)}},
   ${journal ? "journal" : "booktitle"} = {${venue}},
   year = {${year}},
   url = {https://example.org/synthetic/${n}}

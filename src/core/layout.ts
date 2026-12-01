@@ -26,6 +26,7 @@ export function nodeRadius(type: string, degree: number): number {
     case "author": return 4 + Math.sqrt(Math.min(degree, 40)) * 2.7;
     case "conference":
     case "journal": return 5 + Math.sqrt(Math.min(degree, 60)) * 2.4;
+    case "topic": return 4.5 + Math.sqrt(Math.min(degree, 60)) * 1.6;
     default: return 5;
   }
 }
@@ -301,7 +302,7 @@ export interface LabelCandidate {
  * node and then below it, and drop any label that still overlaps one already
  * kept. Returns the chosen baseline y for each kept label.
  */
-export function placeLabels(cands: LabelCandidate[], fontSize: number): Map<string, number> {
+export function placeLabels(cands: LabelCandidate[], fontSize: number, obstacles: { id: string; x: number; y: number; r: number }[] = []): Map<string, number> {
   const kept: { x0: number; x1: number; y0: number; y1: number }[] = [];
   const out = new Map<string, number>();
   for (const c of cands) {
@@ -309,6 +310,9 @@ export function placeLabels(cands: LabelCandidate[], fontSize: number): Map<stri
     for (const y of c.below === undefined ? [c.y] : [c.y, c.below]) {
       const box = { x0: c.x - w / 2 - 2, x1: c.x + w / 2 + 2, y0: y - fontSize, y1: y + 3 };
       if (kept.some((k) => k.x0 < box.x1 && box.x0 < k.x1 && k.y0 < box.y1 && box.y0 < k.y1)) continue;
+      // Don't write over another node (its own node is fine).
+      if (obstacles.some((o) => o.id !== c.id &&
+        Math.hypot(o.x - Math.max(box.x0, Math.min(o.x, box.x1)), o.y - Math.max(box.y0, Math.min(o.y, box.y1))) < o.r)) continue;
       kept.push(box);
       out.set(c.id, y);
       break;
@@ -322,22 +326,27 @@ export function placeLabels(cands: LabelCandidate[], fontSize: number): Map<stri
  * papers (the layout pulls papers toward their year), thinned so labels
  * never overlap.
  */
-export function yearTicks(nodes: { type: string; x?: number; attrs: Record<string, unknown> }[], minGap = 34): { year: number; x: number }[] {
-  const sums = new Map<number, { s: number; n: number }>();
+export function yearTicks(nodes: { type: string; x?: number; tx?: number; attrs: Record<string, unknown> }[]): { year: number; x: number }[] {
+  // Timeline positions when the graph has them, else the plain layout's.
+  const pts: [number, number][] = [];
   for (const n of nodes) {
-    if (n.type !== "paper" || typeof n.attrs.year !== "number" || n.x === undefined) continue;
-    const a = sums.get(n.attrs.year) ?? { s: 0, n: 0 };
-    a.s += n.x; a.n++;
-    sums.set(n.attrs.year, a);
+    const x = n.tx ?? n.x;
+    if (n.type === "paper" && typeof n.attrs.year === "number" && x !== undefined) pts.push([n.attrs.year, x]);
   }
-  const ticks = [...sums].map(([year, a]) => ({ year, x: a.s / a.n })).sort((a, b) => a.year - b.year);
-  const out: { year: number; x: number }[] = [];
-  for (const t of ticks) {
-    // Keep years in order left to right; skip any that would collide or run backwards.
-    const prev = out[out.length - 1];
-    if (!prev || t.x - prev.x >= minGap) out.push(t);
+  const years = [...new Set(pts.map((p) => p[0]))].sort((a, b) => a - b);
+  if (years.length < 2) return years.map((year) => ({ year, x: pts.length ? pts.reduce((s, p) => s + p[1], 0) / pts.length : 0 }));
+  // Least-squares line x = a + b·year through the papers: evenly spaced, in
+  // order, and every year that has a paper gets a tick (none are dropped).
+  const my = pts.reduce((s, p) => s + p[0], 0) / pts.length, mx = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+  let num = 0, den = 0;
+  for (const [y, x] of pts) { num += (y - my) * (x - mx); den += (y - my) ** 2; }
+  let slope = den ? num / den : 0;
+  // A layout with no left-to-right trend still gets a readable axis.
+  if (!(slope > 0)) {
+    const xs = pts.map((p) => p[1]);
+    slope = (Math.max(...xs) - Math.min(...xs)) / (years[years.length - 1] - years[0] || 1);
   }
-  return out;
+  return years.map((year) => ({ year, x: mx + (year - my) * slope }));
 }
 
 export interface AxisTick { label: string; x: number; x0: number; x1: number; from: number; to: number }
@@ -347,12 +356,14 @@ export interface AxisTick { label: string; x: number; x0: number; x1: number; fr
  * any, otherwise one tick per year (see yearTicks). x0..x1 is the stretch of
  * the axis each tick covers, used to zoom into a period.
  */
-export function axisTicks(graph: { meta: { axis?: TimeBand[] }; nodes: { type: string; x?: number; attrs: Record<string, unknown> }[] }): AxisTick[] {
+export function axisTicks(graph: { meta: { axis?: TimeBand[] }; nodes: { type: string; x?: number; tx?: number; attrs: Record<string, unknown> }[] }): AxisTick[] {
   if (graph.meta.axis?.length) return graph.meta.axis.map((b) => ({ label: b.label, x: b.x, x0: b.x0, x1: b.x1, from: b.from, to: b.to }));
-  const t = yearTicks(graph.nodes);
+  const t = yearTicks(graph.nodes as { type: string; x?: number; tx?: number; attrs: Record<string, unknown> }[]);
+  // Short labels ('19) when full years would touch, so every year still has its own tick.
+  const tight = t.some((v, i) => i > 0 && v.x - t[i - 1].x < 36);
   return t.map((v, i) => {
     const gapL = i ? (v.x - t[i - 1].x) / 2 : (t[1] ? (t[1].x - v.x) / 2 : 40);
     const gapR = i < t.length - 1 ? (t[i + 1].x - v.x) / 2 : gapL;
-    return { label: String(v.year), x: v.x, x0: v.x - gapL, x1: v.x + gapR, from: v.year, to: v.year };
+    return { label: tight ? `’${String(v.year).slice(2)}` : String(v.year), x: v.x, x0: v.x - gapL, x1: v.x + gapR, from: v.year, to: v.year };
   });
 }

@@ -19,6 +19,7 @@ export const TYPE_STYLES: Record<string, TypeStyle> = {
   paper:      { label: "Paper",      plural: "Papers",      shape: symbolSquare,   light: "#3a3a3a", dark: "#d6d6d6", cssVar: "--rg-paper" },
   conference: { label: "Conference", plural: "Conferences", shape: symbolTriangle, light: "#f47230", dark: "#e76624", cssVar: "--rg-conference" },
   journal:    { label: "Journal",    plural: "Journals",    shape: symbolDiamond,  light: "#00b894", dark: "#00a888", cssVar: "--rg-journal" },
+  topic:      { label: "Topic",      plural: "Topics",      shape: symbolTriangle, light: "#8e6bd8", dark: "#a48ae6", cssVar: "--rg-topic" },
 };
 
 /** Fallback for node types added in the future (topics, projects, ...). */
@@ -70,6 +71,13 @@ export function shapePath(type: string, r: number): string {
       // Kept a little under area-matched, so the tall tips don't reach the label above.
       return roundedPolygon([[0, -r * 1.22], [r * 1.08, 0], [0, r * 1.22], [-r * 1.08, 0]], 0.2);
     }
+    case "topic": {
+      const R = r * 1.45;
+      return roundedPolygon([0, 1, 2].map((i) => {
+        const t = -Math.PI / 2 + (2 * Math.PI / 3) * i;
+        return [R * Math.cos(t), R * Math.sin(t) + r * 0.2] as [number, number];
+      }), 0.22);
+    }
     default: {
       const style = styleFor(type);
       return symbol(style.shape, Math.PI * r * r * (style.shape === symbolTriangle ? 1.35 : 1))() ?? "";
@@ -112,6 +120,7 @@ export interface PaletteColors {
   paper: string;
   conference: string;
   journal: string;
+  topic: string;
   self: string;
 }
 
@@ -122,19 +131,19 @@ export interface PaletteColors {
  */
 export const PALETTES: Record<string, { light: PaletteColors; dark: PaletteColors }> = {
   default: {
-    light: { author: "#257de0", paper: "#3a3a3a", conference: "#f47230", journal: "#00b894", self: "#f2a600" },
-    dark: { author: "#338ced", paper: "#d6d6d6", conference: "#e76624", journal: "#00a888", self: "#d28e05" },
+    light: { author: "#257de0", paper: "#3a3a3a", conference: "#f47230", journal: "#00b894", topic: "#8e6bd8", self: "#f2a600" },
+    dark: { author: "#338ced", paper: "#d6d6d6", conference: "#e76624", journal: "#00a888", topic: "#a48ae6", self: "#d28e05" },
   },
   sunset: {
-    light: { author: "#e24d8b", paper: "#3a3a3a", conference: "#f2a600", journal: "#257de0", self: "#6a4ce2" },
-    dark: { author: "#e24d8b", paper: "#d6d6d6", conference: "#d28e05", journal: "#338ced", self: "#9887ef" },
+    light: { author: "#e24d8b", paper: "#3a3a3a", conference: "#f2a600", journal: "#257de0", topic: "#0f9d9a", self: "#6a4ce2" },
+    dark: { author: "#e24d8b", paper: "#d6d6d6", conference: "#d28e05", journal: "#338ced", topic: "#1db8b4", self: "#9887ef" },
   },
   forest: {
-    light: { author: "#008a17", paper: "#3a3a3a", conference: "#6a4ce2", journal: "#e24d8b", self: "#f2a600" },
-    dark: { author: "#0aac23", paper: "#d6d6d6", conference: "#9887ef", journal: "#e24d8b", self: "#d28e05" },
+    light: { author: "#008a17", paper: "#3a3a3a", conference: "#6a4ce2", journal: "#e24d8b", topic: "#b86e00", self: "#f2a600" },
+    dark: { author: "#0aac23", paper: "#d6d6d6", conference: "#9887ef", journal: "#e24d8b", topic: "#e0951e", self: "#d28e05" },
   },
   mono: {
-    light: { author: "#2b2b2e", paper: "#8a8a90", conference: "#55555b", journal: "#55555b", self: "#2b2b2e" },
-    dark: { author: "#ececef", paper: "#8d8d95", conference: "#b4b4bb", journal: "#b4b4bb", self: "#ececef" },
+    light: { author: "#2b2b2e", paper: "#8a8a90", conference: "#55555b", journal: "#55555b", topic: "#77777d", self: "#2b2b2e" },
+    dark: { author: "#ececef", paper: "#8d8d95", conference: "#b4b4bb", journal: "#b4b4bb", topic: "#9a9aa1", self: "#ececef" },
   },
 };

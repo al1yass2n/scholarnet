@@ -1,5 +1,6 @@
 /** Render a laid-out graph as a static, self-contained SVG (homepages, slides, CVs, print). */
 import { nodeRadius, placeLabels, axisTicks } from "./layout.js";
+import { insights, type Highlight } from "./stats.js";
 import type { Graph } from "./schema.js";
 import { PALETTES, initials, initialsSet, isInformal, shapePath, type PaletteColors } from "./style.js";
 
@@ -51,7 +52,8 @@ export function renderSvg(graph: Graph, opts: SvgOptions = {}): string {
     if (!a || !b) return "";
     const dash = e.attrs?.form === "abstract" ? ' stroke-dasharray="3 3"' : "";
     const venue = b.type === "conference" || b.type === "journal";
-    const tint = venue ? ` stroke="${color(b.type)}" stroke-opacity="0.42"` : "";
+    const tint = venue ? ` stroke="${color(b.type)}" stroke-opacity="0.42"`
+      : b.type === "topic" ? ` stroke="${color(b.type)}" stroke-opacity="0.4" stroke-dasharray="1 3" stroke-linecap="round"` : "";
     return `<path d="${arc(a.x!, a.y!, b.x!, b.y!)}"${dash}${tint}/>`;
   }).join("");
 
@@ -59,13 +61,13 @@ export function renderSvg(graph: Graph, opts: SvgOptions = {}): string {
   const nLabels = opts.labels ?? (others.length <= 40 ? others.length : 16);
   const ranked = others
     .sort((a, b) => (b.id === graph.meta.self ? 1 : 0) - (a.id === graph.meta.self ? 1 : 0) ||
-      (degree.get(b.id) ?? 0) - (degree.get(a.id) ?? 0))
+      Number(a.type === "topic") - Number(b.type === "topic") || (degree.get(b.id) ?? 0) - (degree.get(a.id) ?? 0))
     .slice(0, nLabels);
   const fs = opts.labelSize ?? 12;
   const labelled = placeLabels(ranked.map((n) => ({
     id: n.id, x: n.x!, y: n.y! - nodeRadius(n.type, degree.get(n.id) ?? 0) - fs / 2,
     below: n.y! + nodeRadius(n.type, degree.get(n.id) ?? 0) + fs * 1.5, text: shortLabel(n.label),
-  })), fs);
+  })), fs, others.filter((n) => n.type === "author" || n.id === graph.meta.self).map((n) => ({ id: n.id, x: n.x!, y: n.y!, r: nodeRadius(n.type, degree.get(n.id) ?? 0) })).filter((o) => o.r >= 9));
 
   const order = (t: string) => (t === "paper" ? 0 : 1);
   const withInitials = initialsSet(nodes, (n) => nodeRadius(n.type, degree.get(n.id) ?? 0));
@@ -89,7 +91,7 @@ export function renderSvg(graph: Graph, opts: SvgOptions = {}): string {
     return `<text x="${n.x}" y="${labelled.get(n.id) ?? n.y! - r - fs / 2}"${w}>${esc(shortLabel(n.label))}</text>`;
   }).join("");
 
-  const ticks = opts.axis ? axisTicks(graph) : [];
+  const ticks = opts.axis ? axisTicks({ ...graph, nodes: graph.nodes.map((n) => ({ ...n, tx: undefined })) }) : [];
   let axisSvg = ticks.map((t) =>
     `<text x="${t.x.toFixed(1)}" y="${(maxY - 14).toFixed(1)}">${t.label}</text>`).join("");
   if (ticks.length > 1) {
@@ -148,9 +150,11 @@ export function renderShareCard(graph: Graph, opts: SvgOptions = {}): string {
   const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
   // Render once to learn the graph's size, then again with labels that read at ~17px on the card.
   const base = { ...opts, title: false, background: false, axis: false, labels: opts.labels ?? 8 };
-  const vb = renderSvg(graph, base).match(/viewBox="[-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+)"/);
+  const topicIds = new Set(graph.nodes.filter((n) => n.type === "topic").map((n) => n.id));
+  const picture: Graph = topicIds.size ? { ...graph, nodes: graph.nodes.filter((n) => !topicIds.has(n.id)), edges: graph.edges.filter((e) => !topicIds.has(e.source) && !topicIds.has(e.target)) } : graph;
+  const vb = renderSvg(picture, base).match(/viewBox="[-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+)"/);
   const k = vb ? Math.min(700 / Number(vb[1]), 550 / Number(vb[2])) : 0.6;
-  const inner = renderSvg(graph, { ...base, labelSize: 17 / k })
+  const inner = renderSvg(picture, { ...base, labelSize: 17 / k })
     .replace(/^<svg xmlns="http:\/\/www.w3.org\/2000\/svg"([^>]*?) width="[\d.]+" height="[\d.]+"/, `<svg x="450" y="40" width="700" height="550" preserveAspectRatio="xMidYMid meet"$1`);
   const papers = graph.nodes.filter((n) => n.type === "paper");
   const people = graph.nodes.filter((n) => n.type === "author").length - (graph.meta.self ? 1 : 0);
@@ -162,7 +166,7 @@ export function renderShareCard(graph: Graph, opts: SvgOptions = {}): string {
   const lines: string[] = [];
   for (const w of words) {
     const last = lines[lines.length - 1];
-    if (last !== undefined && (last + " " + w).length <= 18) lines[lines.length - 1] = last + " " + w;
+    if (last !== undefined && (last + " " + w).length <= 20) lines[lines.length - 1] = last + " " + w;
     else lines.push(w);
   }
   if (lines.length > 3) { lines.length = 3; lines[2] = lines[2].replace(/\s*\S*$/, "") + "…"; }
@@ -173,16 +177,49 @@ export function renderShareCard(graph: Graph, opts: SvgOptions = {}): string {
   ];
   const font = FONT;
   const serif = `'Iowan Old Style', Charter, Palatino, Georgia, serif`;
-  const titleSvg = lines.map((l, i) => `<text x="64" y="${120 + i * 54}" font-family="${serif}" font-size="46" font-weight="600" fill="${ink}">${esc(l)}</text>`).join("");
-  const top = 120 + lines.length * 54 + 30;
+  const titleSvg = lines.map((l, i) => `<text x="64" y="${104 + i * 48}" font-family="${serif}" font-size="42" font-weight="600" fill="${ink}">${esc(l)}</text>`).join("");
+  let y = 104 + (lines.length - 1) * 48 + 62;
   const statSvg = stats.map(([n, l], i) =>
-    `<text x="64" y="${top + i * 52}" font-family="${font}" fill="${ink}"><tspan font-size="34" font-weight="700">${n}</tspan><tspan font-size="22" dx="10" fill-opacity="0.65">${l}</tspan></text>`).join("") +
-    (span ? `<text x="64" y="${top + stats.length * 52}" font-family="${font}" font-size="22" fill="${ink}" fill-opacity="0.65">${span}</text>` : "");
+    `<text x="${64 + i * 124}" y="${y}" font-family="${font}" fill="${ink}" font-size="30" font-weight="700">${n}</text>` +
+    `<text x="${64 + i * 124}" y="${y + 24}" font-family="${font}" fill="${ink}" fill-opacity="0.6" font-size="16">${l}</text>`).join("");
+  y += 74;
+
+  // Highlights, counted from the graph (ties are shown as ties).
+  const ins = insights(graph);
+  const clip = (t: string, n = 30) => (t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t);
+  const names = (h: Highlight[]) => clip(h.length > 2 ? `${h[0].label}, ${h[1].label} +${h.length - 2}` : h.map((x) => x.label).join(" & "), 34);
+  const rows: [string, string][] = [];
+  if (ins.topCollaborators.length) rows.push([ins.topCollaborators.length > 1 ? "Most frequent coauthors" : "Most frequent coauthor", `${names(ins.topCollaborators)} · ${ins.topCollaborators[0].count}`]);
+  if (ins.topVenues.length) rows.push([ins.topVenues.length > 1 ? "Top venues" : "Top venue", `${names(ins.topVenues)} · ${ins.topVenues[0].count}`]);
+  if (ins.topTopics.length && rows.length < 3) rows.push(["Top topic", `${clip(ins.topTopics[0].label)} · ${ins.topTopics[0].count}`]);
+  const room = Math.max(0, Math.floor((H - 150 - y) / 50));
+  const hlSvg = rows.slice(0, room).map(([k, v], i) =>
+    `<text x="64" y="${y + i * 50}" font-family="${font}" fill="${ink}" fill-opacity="0.55" font-size="13" font-weight="600" letter-spacing="1">${esc(k.toUpperCase())}</text>` +
+    `<text x="64" y="${y + i * 50 + 24}" font-family="${font}" fill="${ink}" font-size="19" font-weight="500">${esc(v)}</text>`).join("");
+
+  // Papers per year.
+  let barsSvg = "";
+  if (ins.perYear.length > 1) {
+    const bx = 64, bw = 340, bh = 40, by = H - 120;
+    const max = Math.max(...ins.perYear.map((p) => p[1]));
+    const n = ins.perYear.length, gap = n > 30 ? 1 : 2, w = Math.max(1.5, (bw - gap * (n - 1)) / n);
+    barsSvg = ins.perYear.map(([, c], i) => {
+      const h = c ? Math.max(2, (c / max) * bh) : 1;
+      return `<rect x="${(bx + i * (w + gap)).toFixed(1)}" y="${(by + bh - h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="1" fill="${ink}" fill-opacity="${c ? 0.7 : 0.15}"/>`;
+    }).join("") +
+      `<text x="${bx}" y="${by + bh + 20}" font-family="${font}" font-size="13" fill="${ink}" fill-opacity="0.55">${ins.perYear[0][0]}</text>` +
+      `<text x="${bx + bw}" y="${by + bh + 20}" font-family="${font}" font-size="13" fill="${ink}" fill-opacity="0.55" text-anchor="end">${ins.perYear[n - 1][0]}</text>` +
+      `<text x="${bx + bw / 2}" y="${by + bh + 20}" font-family="${font}" font-size="13" fill="${ink}" fill-opacity="0.55" text-anchor="middle">papers per year</text>`;
+  } else if (span) {
+    barsSvg = `<text x="64" y="${H - 90}" font-family="${font}" font-size="18" fill="${ink}" fill-opacity="0.6">${span}</text>`;
+  }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
 <rect width="${W}" height="${H}" fill="${surface}"/>
 ${titleSvg}
 ${statSvg}
-<text x="64" y="${H - 48}" font-family="${font}" font-size="17" fill="${ink}" fill-opacity="0.55">Made with <tspan font-weight="700">scholarnet</tspan></text>
+${hlSvg}
+${barsSvg}
+<text x="64" y="${H - 30}" font-family="${font}" font-size="15" fill="${ink}" fill-opacity="0.55">Made with <tspan font-weight="700">scholarnet</tspan></text>
 ${inner}
 </svg>`;
 }

@@ -79,6 +79,7 @@ scholarnet <file.bib> [more.bib ...] [options]
       --max <n>           homepage: at most n papers
       --theme <t>         home.svg theme: light | dark
       --palette <name>    default | sunset | forest | mono
+      --topics <source>   add topic nodes (off by default): keywords | titles
       --no-bibtex         don't include each entry's BibTeX (hides "Copy BibTeX")
       --no-misc-venues    don't link talks and posters (@misc) to the event in howpublished
       --no-input          never ask questions, even in a terminal

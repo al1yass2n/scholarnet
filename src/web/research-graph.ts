@@ -73,7 +73,8 @@ const DARK = {
 const vars = (o: Record<string, string>) => Object.entries(o).map(([k, v]) => `${k}: ${v};`).join(" ");
 const paletteVars = (p: PaletteColors) =>
   `${TYPE_STYLES.author.cssVar}: ${p.author}; ${TYPE_STYLES.paper.cssVar}: ${p.paper}; ` +
-  `${TYPE_STYLES.conference.cssVar}: ${p.conference}; ${TYPE_STYLES.journal.cssVar}: ${p.journal}; ${SELF_RING.cssVar}: ${p.self};`;
+  `${TYPE_STYLES.conference.cssVar}: ${p.conference}; ${TYPE_STYLES.journal.cssVar}: ${p.journal}; ` +
+  `${TYPE_STYLES.topic.cssVar}: ${p.topic}; ${SELF_RING.cssVar}: ${p.self};`;
 const typeVars = (mode: "light" | "dark") => paletteVars(PALETTES.default[mode]);
 /** Palette presets: light rules, then dark rules (explicit and system), so dark wins when both apply. */
 const paletteCss = () => Object.entries(PALETTES).filter(([k]) => k !== "default").map(([k, p]) =>
@@ -128,6 +129,7 @@ svg.graph:active { cursor: grabbing; }
 .edges path { fill: none; stroke: var(--rg-line); stroke-width: 1; vector-effect: non-scaling-stroke; transition: stroke 220ms, stroke-opacity 220ms, stroke-width 220ms; }
 .edges path.to-conference { stroke: color-mix(in srgb, var(--rg-conference) 38%, transparent); }
 .edges path.to-journal { stroke: color-mix(in srgb, var(--rg-journal) 42%, transparent); }
+.edges path.to-topic { stroke: color-mix(in srgb, var(--rg-topic) 40%, transparent); stroke-dasharray: 1 3; stroke-linecap: round; }
 .edges path.abstract { stroke-dasharray: 3 3; }
 .nodes g.node { cursor: pointer; transition: opacity 260ms ease; }
 .nodes .shape { stroke: var(--rg-surface); stroke-width: 1.5; transform-box: fill-box; transform-origin: center;
@@ -159,6 +161,7 @@ svg.narrow:not(.focus) .labels text.always:not(.key) { opacity: 0; }
 .focus .edges path.near { stroke: var(--rg-line-strong); stroke-opacity: 1; stroke-width: 1.5; }
 .focus .edges path.near.to-conference { stroke: var(--rg-conference); }
 .focus .edges path.near.to-journal { stroke: var(--rg-journal); }
+.focus .edges path.near.to-topic { stroke: var(--rg-topic); }
 .focus .labels text { opacity: 0; }
 .focus .labels text.near, .focus .labels text.sel { opacity: 1; }
 .focus .halo { opacity: 0.2; animation: none; }
@@ -214,6 +217,7 @@ svg.narrow:not(.focus) .labels text.always:not(.key) { opacity: 0; }
 .credit b { font-weight: 600; }
 .credit:hover, .credit:focus-visible { color: var(--rg-ink); border-color: var(--rg-line-strong); }
 :host([view="compact"]) .credit { left: auto; right: 16px; bottom: auto; top: 10px; }
+.stage.timeline .credit { bottom: 54px; }
 .tip { position: absolute; pointer-events: none; background: var(--rg-ink); color: var(--rg-surface); padding: 5px 9px;
   border-radius: 8px; font-size: 12px; max-width: 280px; transform: translate(-50%, calc(-100% - 14px)); opacity: 0;
   transition: opacity 120ms; z-index: 4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -569,13 +573,14 @@ export class ResearchGraph extends HTMLElement {
     // Long records group older years into bands (meta.axis). Drag along the
     // axis, or click a year, to zoom into that period.
     const ticks = this.#layout === "timeline" ? axisTicks(this.#graph!) : [];
+    this.#root.querySelector(".stage")?.classList.toggle("timeline", ticks.length > 1);
     if (ticks.length > 1) this.#drawAxis(vp.select<SVGGElement>(".axis"), ticks, minY, maxY);
 
     const edges = this.#graph!.edges.filter((e) => this.#byId.has(e.source) && this.#byId.has(e.target));
     vp.select(".edges").selectAll("path").data(edges).join("path")
       .attr("class", (e) => {
         const t = this.#byId.get(e.target)!.type;
-        return [t === "conference" || t === "journal" ? `to-${t}` : "", e.attrs?.form === "abstract" ? "abstract" : ""].join(" ");
+        return [t === "conference" || t === "journal" || t === "topic" ? `to-${t}` : "", e.attrs?.form === "abstract" ? "abstract" : ""].join(" ");
       })
       .attr("d", (e) => {
         const a = this.#byId.get(e.source)!, b = this.#byId.get(e.target)!;
@@ -603,7 +608,8 @@ export class ResearchGraph extends HTMLElement {
 
     // Labels: people and venues by importance; papers appear on focus.
     const ranked = this.#nodes.filter((n) => n.type !== "paper")
-      .sort((a, b) => (b.id === self ? 2 : b.attrs.member ? 1 : 0) - (a.id === self ? 2 : a.attrs.member ? 1 : 0) || b.degree - a.degree);
+      .sort((a, b) => (b.id === self ? 2 : b.attrs.member ? 1 : 0) - (a.id === self ? 2 : a.attrs.member ? 1 : 0) ||
+        Number(a.type === "topic") - Number(b.type === "topic") || b.degree - a.degree);
     const nLabels = Number(this.getAttribute("labels") ?? (ranked.length <= 30 ? ranked.length : this.#compact ? 10 : 16));
     const always = new Set(ranked.slice(0, nLabels).map((n) => n.id));
     const key = new Set(ranked.slice(0, 5).map((n) => n.id));
@@ -619,10 +625,11 @@ export class ResearchGraph extends HTMLElement {
       if (!w || !h || !vb.width) return;
       const s = Math.max(vb.width / w, vb.height / h);
       svgEl.style.setProperty("--s", String(s));
-      svgEl.classList.toggle("narrow", w < 560);
+      svgEl.classList.toggle("narrow", w < 460);
       nodeSel.attr("transform", (d) => `translate(${d.x},${d.y}) scale(${s})`);
       const shown = placeLabels(ranked.filter((n) => always.has(n.id))
-        .map((n) => ({ id: n.id, x: n.x, y: n.y - (n.r + 7) * s, below: n.y + (n.r + 7 + 11.5) * s, text: short(n.label) })), 11.5 * s);
+        .map((n) => ({ id: n.id, x: n.x, y: n.y - (n.r + 7) * s, below: n.y + (n.r + 7 + 11.5) * s, text: short(n.label) })), 11.5 * s,
+        this.#nodes.filter((n) => withInitials.has(n.id) || n.id === self).map((n) => ({ id: n.id, x: n.x, y: n.y, r: n.r * s })));
       labelSel.attr("y", (d) => shown.get(d.id) ?? d.y - (d.r + 7) * s);
       labelSel.classed("crowded", (d) => always.has(d.id) && !shown.has(d.id));
       this.#positionCard();
@@ -1109,7 +1116,7 @@ export class ResearchGraph extends HTMLElement {
     return {
       theme: (this.#isDark ? "dark" : "light") as "dark" | "light",
       colors: {
-        author: v("--rg-author"), paper: v("--rg-paper"), conference: v("--rg-conference"), journal: v("--rg-journal"),
+        author: v("--rg-author"), paper: v("--rg-paper"), conference: v("--rg-conference"), journal: v("--rg-journal"), topic: v("--rg-topic"),
         self: v("--rg-self"), ink: v("--rg-ink"), surface: v("--rg-surface"),
       },
     };
@@ -1209,7 +1216,7 @@ export class ResearchGraph extends HTMLElement {
       return;
     }
     card.innerHTML = `<button type="button" class="x" data-act="close" aria-label="Close details">×</button>` +
-      (n.type === "paper" ? this.#paperCard(n) : n.type === "author" ? this.#authorCard(n) : this.#venueCard(n));
+      (n.type === "paper" ? this.#paperCard(n) : n.type === "author" ? this.#authorCard(n) : n.type === "topic" ? this.#topicCard(n) : this.#venueCard(n));
     card.hidden = false;
     this.#positionCard();
     requestAnimationFrame(() => card.classList.add("open"));
@@ -1254,6 +1261,7 @@ ${authors.length ? `<h4>Authors</h4><div class="people">${authors.map((p) => thi
 ${venue ? `<h4>${venue.type === "journal" ? "Journal" : a.form === "abstract" ? "Presented at" : "Conference"}</h4>
   <button type="button" class="venue-btn" data-goto="${esc(venue.id)}">${swatch(venue.type)}<span>${esc(venue.label)}</span></button>
   ${venue.attrs.fullName ? `<span class="venue-full">${esc(venue.attrs.fullName)}</span>` : ""}` : ""}
+${this.#chips(this.#by(n, "topic"), "Topics")}
 ${pub || a.publisher ? `<p class="facts" style="margin-top:12px">${pub ? `<span>${esc(pub)}</span>` : ""}${a.publisher ? `<span>${esc(a.publisher)}</span>` : ""}</p>` : ""}
 <div class="actions">
   ${url ? `<a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener">${primaryLabel} ${EXT}</a>` : ""}
@@ -1285,8 +1293,40 @@ ${a.doi ? `<p class="facts" style="margin:10px 0 0"><span>DOI ${esc(a.doi)}</spa
 <p class="facts"><span><b>${papers.length}</b> paper${papers.length === 1 ? "" : "s"}</span><span><b>${co.size}</b> coauthor${co.size === 1 ? "" : "s"}</span><span><b>${venues.size}</b> venue${venues.size === 1 ? "" : "s"}</span>${span ? `<span>${span}</span>` : ""}</p>
 ${this.#sparkline(papers)}
 ${coList.length ? `<h4>${isSelf ? "Collaborators" : "Coauthors"}</h4><div class="people">${coList.slice(0, 12).map((c) => this.#personChip(c.node, c.k)).join("")}${coList.length > 12 ? `<span class="etal">+${coList.length - 12} more</span>` : ""}</div>` : ""}
+${this.#chips(this.#ranked(papers, (p) => this.#by(p, "topic")).slice(0, 8), "Topics", true)}
+${this.#chips(this.#ranked(papers, (p) => [this.#venueOf(p)].filter((v): v is ViewNode => !!v)).slice(0, 1), "Most published in", true)}
 ${this.#paperRows(papers, isSelf || !this.#self ? "Papers" : "Papers in this record")}
 ${this.#profileLinks(n, url)}`;
+  }
+
+  /** Neighbours of a set of papers, ranked by how many of the papers they touch (ties by name). */
+  #ranked(papers: ViewNode[], of: (p: ViewNode) => ViewNode[]): { node: ViewNode; k: number }[] {
+    const m = new Map<string, { node: ViewNode; k: number }>();
+    for (const p of papers) for (const x of of(p)) {
+      const c = m.get(x.id) ?? { node: x, k: 0 };
+      c.k++;
+      m.set(x.id, c);
+    }
+    return [...m.values()].sort((a, b) => b.k - a.k || a.node.label.localeCompare(b.node.label));
+  }
+
+  #chips(items: (ViewNode | { node: ViewNode; k: number })[], heading: string, counts = false): string {
+    if (!items.length) return "";
+    const chips = items.map((it) => ("node" in it ? this.#personChip(it.node, counts ? it.k : undefined) : this.#personChip(it))).join("");
+    return `<h4>${esc(heading)}</h4><div class="people">${chips}</div>`;
+  }
+
+  #topicCard(n: ViewNode): string {
+    const papers = this.#by(n, "paper").sort((p, q) => year(q) - year(p) || p.label.localeCompare(q.label));
+    const ys = papers.map(year).filter(Boolean);
+    const span = ys.length ? (Math.min(...ys) === Math.max(...ys) ? `${ys[0]}` : `${Math.min(...ys)}–${Math.max(...ys)}`) : "";
+    const people = this.#ranked(papers, (p) => this.#by(p, "author"));
+    return `<div class="badge">${swatch(n.type, 11)}Topic${n.attrs.fromTitles ? " · from titles" : ""}</div>
+<h3 id="card-title" tabindex="-1">${esc(n.label)}</h3>
+<p class="facts"><span><b>${papers.length}</b> paper${papers.length === 1 ? "" : "s"}</span><span><b>${people.length}</b> author${people.length === 1 ? "" : "s"}</span>${span ? `<span>${span}</span>` : ""}</p>
+${this.#sparkline(papers)}
+${this.#chips(people.slice(0, 10), "People", true)}
+${this.#paperRows(papers, "Papers on this topic")}`;
   }
 
   /** Homepage and researcher profiles, only when given in the aliases file. */

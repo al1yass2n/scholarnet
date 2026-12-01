@@ -26,7 +26,9 @@ export function curate(full: Graph, opts: CurateOptions = {}): Graph {
   picked = picked.sort((a, b) => year(b) - year(a) || a.id.localeCompare(b.id)).slice(0, max);
 
   const keep = new Set(picked.map((p) => p.id));
-  const edges = full.edges.filter((e) => keep.has(e.source) || keep.has(e.target));
+  // Topics stay in the full view; the homepage graphic shows people and venues only.
+  const isTopic = new Set(full.nodes.filter((n) => n.type === "topic").map((n) => n.id));
+  const edges = full.edges.filter((e) => (keep.has(e.source) || keep.has(e.target)) && !isTopic.has(e.source) && !isTopic.has(e.target));
   for (const e of edges) { keep.add(e.source); keep.add(e.target); }
 
   const parts: string[] = [];

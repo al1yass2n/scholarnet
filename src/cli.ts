@@ -41,6 +41,8 @@ Options
       --max <n>           homepage: at most n papers
       --theme <t>         home.svg theme: light | dark (default light)
       --palette <name>    colours: default | sunset | forest | mono
+      --topics <source>   add topic nodes (off by default): keywords | titles
+                          keywords: the keywords field; titles: words that recur in titles
       --no-bibtex         don't include each entry's BibTeX (hides "Copy BibTeX")
       --no-misc-venues    don't link @misc entries (talks, posters) to the event in howpublished
       --strict            exit with code 2 if names need a decision or data is
@@ -66,6 +68,7 @@ async function main(argv: string[]): Promise<number> {
       "no-misc-venues": { type: "boolean" },
       "no-bibtex": { type: "boolean" },
       palette: { type: "string" },
+      topics: { type: "string" },
       fix: { type: "boolean" },
       member: { type: "string", multiple: true },
       "no-input": { type: "boolean" },
@@ -127,6 +130,9 @@ async function main(argv: string[]): Promise<number> {
     return fail("--since and --max must be numbers");
   }
 
+  const topicSource = (values.topics ?? "off") as "keywords" | "titles" | "off";
+  if (!["keywords", "titles", "off"].includes(topicSource)) return fail("--topics must be keywords, titles or off");
+
   // Build
   let checked = checkBibtex(readAll(), buildOpts);
   const gaps = (c: CheckResult) => c.issues.filter((i) => i.severity !== "tip" && !/^(author|venue)-/.test(i.rule));
@@ -141,7 +147,7 @@ async function main(argv: string[]): Promise<number> {
   }
   const { parse, result, full, home, review, source } = buildFromBibtex(
     bibPaths.map((p) => ({ name: basename(p), text: readFileSync(p, "utf8") })),
-    { config, miscVenues: !values["no-misc-venues"], bibtex: !values["no-bibtex"], home: { mode: homeMode, since, maxPapers: max } },
+    { config, miscVenues: !values["no-misc-venues"], bibtex: !values["no-bibtex"], home: { mode: homeMode, since, maxPapers: max }, topics: { source: topicSource } },
   );
   if (result.graph.nodes.length === 0) return fail("No usable entries found in the .bib file.");
 

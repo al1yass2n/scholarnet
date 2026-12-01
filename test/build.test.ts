@@ -245,3 +245,37 @@ test("node shapes: initials on the most connected people, outlined informal pape
   const svg = renderSvg(full);
   assert.match(svg, />JD<\/text>/);
 });
+
+test("topics: opt-in, from keywords shared by two or more papers", async () => {
+  const { buildFromBibtex } = await import("../src/core/pipeline.js");
+  const bib = `@article{a, title={One}, author={Doe, Jane}, journal={J}, year={2020}, keywords={Graphs, featured}}
+@article{b, title={Two}, author={Doe, Jane}, journal={J}, year={2021}, keywords={graphs; Optimization}}
+@article{c, title={Three}, author={Doe, Jane}, journal={J}, year={2022}, keywords={Optimization}}
+@article{d, title={Four}, author={Doe, Jane}, journal={J}, year={2022}, keywords={Lonely}}`;
+  const off = buildFromBibtex([{ name: "t.bib", text: bib }]);
+  assert.equal(off.full.nodes.filter((n) => n.type === "topic").length, 0, "off by default");
+  const on = buildFromBibtex([{ name: "t.bib", text: bib }], { topics: { source: "keywords" } });
+  const topics = on.full.nodes.filter((n) => n.type === "topic").map((n) => n.label).sort();
+  assert.deepEqual(topics, ["Graphs", "Optimization"], "case-merged, 'featured' and single-paper keywords dropped");
+  assert.equal(on.home.nodes.filter((n) => n.type === "topic").length, 0, "homepage graphic has no topics");
+});
+
+test("insights: top coauthor, top venue, every year", async () => {
+  const { buildFromBibtex } = await import("../src/core/pipeline.js");
+  const { insights } = await import("../src/core/stats.js");
+  const { full } = buildFromBibtex([{ name: "sample.bib", text: readFileSync("examples/sample.bib", "utf8") }], { config: { self: "Doe, Jane" } });
+  const ins = insights(full);
+  assert.equal(ins.papers, 15);
+  assert.ok(ins.topCollaborators.length >= 1 && ins.topCollaborators.every((c) => c.count === ins.topCollaborators[0].count));
+  assert.deepEqual(ins.perYear.map((p) => p[0]), [2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024]);
+});
+
+test("timeline axis: every year with a paper gets a tick, in order", async () => {
+  const { buildFromBibtex } = await import("../src/core/pipeline.js");
+  const { axisTicks } = await import("../src/core/layout.js");
+  const { full } = buildFromBibtex([{ name: "sample.bib", text: readFileSync("examples/sample.bib", "utf8") }], { config: { self: "Doe, Jane" } });
+  const ticks = axisTicks(full);
+  const years = [...new Set(full.nodes.filter((n) => n.type === "paper" && typeof n.attrs.year === "number").map((n) => n.attrs.year as number))].sort();
+  assert.deepEqual(ticks.map((t) => t.from), years);
+  assert.ok(ticks.every((t, i) => i === 0 || t.x > ticks[i - 1].x));
+});

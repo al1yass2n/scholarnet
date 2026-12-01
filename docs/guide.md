@@ -140,3 +140,11 @@ scholarnet jane.bib chidi.bib yui.bib --title "Example Lab" \
 ```
 
 The same paper often appears in several members' files. Entries in different files with the same DOI, or the same title and year, are kept once (preferring the one with a DOI or URL), and each merge is listed in `review.md`. The online maker accepts several files too. `examples/lab/` has a fictional example.
+
+## 6. Topics (optional)
+
+Add `keywords = {Calibration, Parsing}` to your entries and build with `--topics keywords`. Every keyword shared by two or more papers becomes a topic node linked to those papers, so research themes show up as clusters. Keywords are merged only when they differ in case, spacing or hyphens. "featured" is never a topic. The 12 most used topics are shown, and visitors can hide them with the Topics chip.
+
+Without a keywords field, `--topics titles` uses words that recur in your paper titles instead. Those topics are marked "from titles" in their card, because they are a rough grouping rather than your own labels.
+
+Topics are left out of the homepage graphic, to keep it calm.

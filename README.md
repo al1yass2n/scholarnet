@@ -2,7 +2,7 @@
 
 Turn a BibTeX file into an interactive research network you can embed in any academic website.
 
-**[Website and live examples](https://al1yass2n.github.io/scholarnet/)** · **[Make yours in the browser](https://al1yass2n.github.io/scholarnet/make.html)** (nothing is uploaded) · [Guide](docs/guide.md) · [Reference](docs/reference.md) · [Embedding](docs/embedding.md)
+**[Website](https://al1yass2n.github.io/scholarnet/)** · **[Live examples](https://al1yass2n.github.io/scholarnet/examples/homepage.html)** · **[Make yours in the browser](https://al1yass2n.github.io/scholarnet/make.html)** (nothing is uploaded) · [Guide](docs/guide.md) · [Reference](docs/reference.md) · [Embedding](docs/embedding.md)
 
 ![A research network: authors, papers, conferences and journals, with one paper selected](docs/screenshot.png)
 
@@ -12,6 +12,7 @@ scholarnet reads your `.bib` file and builds a graph of **authors**, **papers**,
 - **A curated homepage graph** of your closest collaborators and venues, as a compact embed or a static `home.svg`.
 - **`scholarnet check`**, which lists missing years, venues, links and duplicates with a fix for each, and `--fix` to type them in.
 - **Careful name handling.** Accents and name order are normalised; anything that only *might* be the same person or venue goes to `review.md` for you to decide.
+- **Optional topic clusters** from your `keywords` field, and highlights (top coauthor, top venue, papers per year) on the share image.
 - **Lab and group graphs** from several members' `.bib` files, with shared papers shown once.
 - **A browser maker** that does all of this without installing anything.
 

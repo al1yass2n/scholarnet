@@ -20,6 +20,7 @@ const titleInput = $<HTMLInputElement>("#title");
 const selfSelect = $<HTMLSelectElement>("#self");
 const membersBox = $("#members");
 const paletteSelect = $<HTMLSelectElement>("#palette");
+const topicsSelect = $<HTMLSelectElement>("#topics");
 const graphEl = $<ResearchGraph>("#preview");
 const status = $("#status");
 
@@ -61,6 +62,7 @@ function rebuild() {
       ...(members.length ? { members } : {}),
       ...(titleInput.value.trim() ? { title: titleInput.value.trim() } : {}),
     },
+    topics: { source: topicsSelect.value as "off" | "keywords" | "titles" },
   });
   const g = built.full;
   const count = (t: string) => g.nodes.filter((n) => n.type === t).length;
@@ -69,9 +71,14 @@ function rebuild() {
   if (palette === "default") graphEl.removeAttribute("palette"); else graphEl.setAttribute("palette", palette);
   graphEl.data = g;
   const review = built.result.review.filter((r) => r.kind.startsWith("author-") || r.kind.startsWith("venue-")).length;
-  say(`${count("paper")} papers, ${count("author")} people, ${count("conference") + count("journal")} venues from ${sources.map((s) => s.name).join(", ")}.` +
+  const withKeywords = g.nodes.filter((n) => n.type === "paper" && Array.isArray(n.attrs.keywords)).length;
+  const topicNote = count("topic") ? `, ${count("topic")} topics` : "";
+  const topicHint = topicsSelect.value === "off" || count("topic") ? ""
+    : topicsSelect.value === "keywords" && !withKeywords ? " No entry has a keywords field, so there are no topics; try recurring title words."
+    : " No topic is shared by two or more papers.";
+  say(`${count("paper")} papers, ${count("author")} people, ${count("conference") + count("journal")} venues${topicNote} from ${sources.map((s) => s.name).join(", ")}.` +
     (review ? ` ${review} possible duplicate name${review === 1 ? "" : "s"} were left unmerged; see the review report.` : "") +
-    (built.parse.errors.length ? ` ${built.parse.errors.length} entr${built.parse.errors.length === 1 ? "y" : "ies"} could not be read.` : ""));
+    (built.parse.errors.length ? ` ${built.parse.errors.length} entr${built.parse.errors.length === 1 ? "y" : "ies"} could not be read.` : "") + topicHint);
   document.body.classList.add("ready");
   $("#snippet").textContent = snippet();
 }
@@ -109,7 +116,7 @@ $("#sample").addEventListener("click", async () => {
   selfSelect.value = "Doe, Jane";
   rebuild();
 });
-for (const el of [titleInput, selfSelect, paletteSelect]) el.addEventListener("change", rebuild);
+for (const el of [titleInput, selfSelect, paletteSelect, topicsSelect]) el.addEventListener("change", rebuild);
 titleInput.addEventListener("input", () => { clearTimeout((titleInput as any)._t); (titleInput as any)._t = setTimeout(rebuild, 400); });
 membersBox.addEventListener("change", rebuild);
 

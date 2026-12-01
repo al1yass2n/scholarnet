@@ -4,6 +4,7 @@
  * the same paper found in more than one file is kept once.
  */
 import { parseBibtex, type BibParseResult } from "./bibtex.js";
+import { addTopics, type TopicOptions } from "./topics.js";
 import { buildGraph, type BuildResult } from "./build.js";
 import type { AliasConfig } from "./config.js";
 import { curate, type CurateOptions } from "./curate.js";
@@ -18,6 +19,8 @@ export interface PipelineOptions {
   miscVenues?: boolean;
   bibtex?: boolean;
   home?: CurateOptions;
+  /** Topic nodes: off unless asked for (source "keywords" or "titles"). */
+  topics?: TopicOptions;
   now?: Date;
 }
 
@@ -48,6 +51,7 @@ export function buildFromBibtex(sources: BibSource[], opts: PipelineOptions = {}
   const result = buildGraph(parse.entries, {
     config: opts.config ?? {}, source, miscVenues: opts.miscVenues, bibtex: opts.bibtex, now: opts.now,
   });
+  if (opts.topics && (opts.topics.source ?? "keywords") !== "off") addTopics(result.graph, opts.topics);
   const full = layoutGraph(result.graph, { width: 1200, height: 760 });
   const home = layoutGraph(curate(result.graph, opts.home ?? {}), { width: 1000, height: 560 });
   return { parse, result, full, home, review: renderReview(result, parse, source), source };

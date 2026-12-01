@@ -12,3 +12,5 @@ export { parseName, splitNames } from "./core/names.js";
 export { normalizeVenue } from "./core/venues.js";
 export { checkBibtex, renderCheck, insertFields, validateAnswer, type CheckIssue, type CheckResult } from "./core/check.js";
 export { buildFromBibtex, combineSources, type BibSource, type PipelineOptions, type PipelineResult } from "./core/pipeline.js";
+export { addTopics, splitKeywords, type TopicOptions } from "./core/topics.js";
+export { insights, type Insights, type Highlight } from "./core/stats.js";

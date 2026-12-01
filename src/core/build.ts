@@ -7,6 +7,7 @@ import {
   parseName, personSlug, sortName, splitNames, type PersonName,
 } from "./names.js";
 import { SCHEMA_VERSION, type Graph, type GraphEdge, type GraphNode } from "./schema.js";
+import { splitKeywords } from "./topics.js";
 import { isPreprintVenue, looksLikeEvent, normalizeVenue, venueSimilarity } from "./venues.js";
 import { findArxivId, normalizeEntries, titleKey } from "./normalize.js";
 import { profileLinks } from "./links.js";
@@ -212,6 +213,8 @@ export function buildGraph(rawEntries: BibEntry[], opts: BuildOptions = {}): Bui
     if (year) attrs.year = year;
     if (doi) attrs.doi = doi;
     if (featured) attrs.featured = true;
+    const keywords = f.keywords ? splitKeywords(latexToUnicode(f.keywords)) : [];
+    if (keywords.length) attrs.keywords = keywords;
     if (f.url && cleanUrl(f.url) !== url) attrs.pageUrl = cleanUrl(f.url);
     if (opts.bibtex !== false) attrs.bibtex = toBibtex(e);
     const arxiv = findArxivId(f);
